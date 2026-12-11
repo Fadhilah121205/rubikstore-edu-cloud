@@ -1,0 +1,2660 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RubikVault — Simulasi Bucket Storage Akademik</title>
+    <meta
+      name="description"
+      content="Simulasi cloud bucket storage untuk institusi pendidikan dengan antarmuka Rubik Spatial & Tactile UI dan penyimpanan Firebase Firestore."
+    />
+    <meta property="og:title" content="RubikVault — Simulasi Bucket Storage Akademik" />
+    <meta
+      property="og:description"
+      content="Simulasi cloud bucket storage untuk institusi pendidikan dengan antarmuka Rubik Spatial & Tactile UI dan penyimpanan Firebase Firestore."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- Fonts: Plus Jakarta Sans & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+              mono: ['"JetBrains Mono"', 'monospace'],
+            },
+            colors: {
+              canvas: '#F6F7F9',
+              surface: '#FFFFFF',
+              hairline: '#E5E7EB',
+            },
+          },
+        },
+      };
+    </script>
+
+    <style>
+      :root {
+        --ease-tactile: cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      body {
+        background-color: #F6F7F9;
+        color: #111827;
+        font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .tabular-nums {
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Tactile mechanical click feedback */
+      .tactile-btn {
+        transition: transform 140ms var(--ease-tactile), box-shadow 140ms var(--ease-tactile),
+          background-color 140ms ease, border-color 140ms ease;
+      }
+      .tactile-btn:active:not(:disabled) {
+        transform: scale(0.975) translateY(1px);
+      }
+
+      /* Subtle paper-elevated card */
+      .rubik-card {
+        background: #FFFFFF;
+        border: 1px solid #E5E7EB;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.02);
+        transition: transform 180ms var(--ease-tactile), box-shadow 180ms var(--ease-tactile),
+          border-color 180ms ease;
+      }
+      .rubik-card:hover {
+        box-shadow: 0 2px 4px rgba(15, 23, 42, 0.05), 0 8px 20px rgba(15, 23, 42, 0.05);
+      }
+
+      /* 3D Interactive Rubik Mini Cube */
+      .cube-stage {
+        perspective: 420px;
+        width: 84px;
+        height: 84px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        user-select: none;
+      }
+
+      .cube-stage-lg {
+        perspective: 520px;
+        width: 112px;
+        height: 112px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        user-select: none;
+      }
+
+      .cube-3d {
+        width: 58px;
+        height: 58px;
+        position: relative;
+        transform-style: preserve-3d;
+        transition: transform 550ms cubic-bezier(0.22, 1, 0.36, 1);
+        cursor: grab;
+      }
+      .cube-3d.is-dragging {
+        transition: none;
+        cursor: grabbing;
+      }
+
+      .cube-face {
+        position: absolute;
+        width: 58px;
+        height: 58px;
+        padding: 3px;
+        background: #1E293B;
+        border-radius: 6px;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        grid-template-rows: repeat(3, 1fr);
+        gap: 2px;
+        backface-visibility: visible;
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+      }
+
+      .cube-face:hover .cube-sticker {
+        filter: brightness(1.08);
+      }
+
+      .cube-face.is-active-face {
+        box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.92), inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+      }
+
+      .cube-sticker {
+        border-radius: 2px;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(0, 0, 0, 0.16);
+        transition: filter 150ms ease;
+      }
+
+      .face-front  { transform: rotateY(0deg) translateZ(29px); }
+      .face-right  { transform: rotateY(90deg) translateZ(29px); }
+      .face-back   { transform: rotateY(180deg) translateZ(29px); }
+      .face-left   { transform: rotateY(-90deg) translateZ(29px); }
+      .face-top    { transform: rotateX(90deg) translateZ(29px); }
+      .face-bottom { transform: rotateX(-90deg) translateZ(29px); }
+
+      @keyframes slowOrbit {
+        0%   { transform: rotateX(-18deg) rotateY(0deg); }
+        100% { transform: rotateX(-18deg) rotateY(360deg); }
+      }
+      .cube-orbit {
+        animation: slowOrbit 14s linear infinite;
+      }
+
+      /* Drag and drop glowing border */
+      .dropzone-active {
+        background-color: var(--active-tint, rgba(37, 99, 235, 0.05)) !important;
+        border-color: var(--active-color, #2563EB) !important;
+        box-shadow: 0 0 0 3px var(--active-ring, rgba(37, 99, 235, 0.15));
+      }
+
+      /* Custom scrollbar */
+      ::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #D1D5DB;
+        border-radius: 9999px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: #9CA3AF;
+      }
+
+      /* Toast entrance */
+      @keyframes toastSlideIn {
+        from {
+          opacity: 0;
+          transform: translateY(10px) scale(0.97);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+      }
+      .toast-enter {
+        animation: toastSlideIn 200ms var(--ease-tactile) forwards;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .cube-3d,
+        .cube-orbit,
+        .tactile-btn,
+        .rubik-card,
+        .toast-enter {
+          transition: none !important;
+          animation: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body class="min-h-screen bg-[#F6F7F9] text-slate-900 antialiased selection:bg-slate-900 selection:text-white">
+    <!-- Auth Loading Screen -->
+    <div id="auth-loading-screen" class="min-h-screen flex items-center justify-center p-6">
+      <div class="bg-white border border-[#E5E7EB] rounded-xl px-8 py-7 text-center shadow-sm max-w-xs w-full">
+        <div class="w-10 h-10 rounded-lg bg-slate-900 grid grid-cols-2 gap-[3px] p-2 mx-auto mb-4" aria-hidden="true">
+          <span class="rounded-[2px] bg-[#2563EB]"></span>
+          <span class="rounded-[2px] bg-[#059669]"></span>
+          <span class="rounded-[2px] bg-[#EA580C]"></span>
+          <span class="rounded-[2px] bg-[#D97706]"></span>
+        </div>
+        <p class="text-sm font-semibold text-slate-900">Menghubungkan ke Firebase...</p>
+        <p class="text-xs text-slate-500 mt-1">Memeriksa sesi autentikasi Anda.</p>
+      </div>
+    </div>
+
+    <!-- Sign-In Screen -->
+    <div id="auth-signin-screen" class="hidden min-h-screen flex items-center justify-center p-6">
+      <div class="bg-white border border-[#E5E7EB] rounded-2xl shadow-sm max-w-md w-full overflow-hidden">
+        <div class="px-7 pt-8 pb-6 text-center border-b border-[#E5E7EB] bg-[#FAFAFB]">
+          <div class="cube-stage-lg mx-auto mb-3" aria-hidden="true">
+            <div class="cube-3d cube-orbit">
+              <div class="cube-face face-front">
+                <span class="cube-sticker bg-[#2563EB]"></span><span class="cube-sticker bg-[#2563EB]"></span><span class="cube-sticker bg-[#2563EB]"></span>
+                <span class="cube-sticker bg-[#2563EB]"></span><span class="cube-sticker bg-[#2563EB]"></span><span class="cube-sticker bg-[#2563EB]"></span>
+                <span class="cube-sticker bg-[#2563EB]"></span><span class="cube-sticker bg-[#2563EB]"></span><span class="cube-sticker bg-[#2563EB]"></span>
+              </div>
+              <div class="cube-face face-right">
+                <span class="cube-sticker bg-[#059669]"></span><span class="cube-sticker bg-[#059669]"></span><span class="cube-sticker bg-[#059669]"></span>
+                <span class="cube-sticker bg-[#059669]"></span><span class="cube-sticker bg-[#059669]"></span><span class="cube-sticker bg-[#059669]"></span>
+                <span class="cube-sticker bg-[#059669]"></span><span class="cube-sticker bg-[#059669]"></span><span class="cube-sticker bg-[#059669]"></span>
+              </div>
+              <div class="cube-face face-back">
+                <span class="cube-sticker bg-[#D97706]"></span><span class="cube-sticker bg-[#D97706]"></span><span class="cube-sticker bg-[#D97706]"></span>
+                <span class="cube-sticker bg-[#D97706]"></span><span class="cube-sticker bg-[#D97706]"></span><span class="cube-sticker bg-[#D97706]"></span>
+                <span class="cube-sticker bg-[#D97706]"></span><span class="cube-sticker bg-[#D97706]"></span><span class="cube-sticker bg-[#D97706]"></span>
+              </div>
+              <div class="cube-face face-left">
+                <span class="cube-sticker bg-[#EA580C]"></span><span class="cube-sticker bg-[#EA580C]"></span><span class="cube-sticker bg-[#EA580C]"></span>
+                <span class="cube-sticker bg-[#EA580C]"></span><span class="cube-sticker bg-[#EA580C]"></span><span class="cube-sticker bg-[#EA580C]"></span>
+                <span class="cube-sticker bg-[#EA580C]"></span><span class="cube-sticker bg-[#EA580C]"></span><span class="cube-sticker bg-[#EA580C]"></span>
+              </div>
+              <div class="cube-face face-top">
+                <span class="cube-sticker bg-[#DC2626]"></span><span class="cube-sticker bg-[#DC2626]"></span><span class="cube-sticker bg-[#DC2626]"></span>
+                <span class="cube-sticker bg-[#DC2626]"></span><span class="cube-sticker bg-[#DC2626]"></span><span class="cube-sticker bg-[#DC2626]"></span>
+                <span class="cube-sticker bg-[#DC2626]"></span><span class="cube-sticker bg-[#DC2626]"></span><span class="cube-sticker bg-[#DC2626]"></span>
+              </div>
+              <div class="cube-face face-bottom">
+                <span class="cube-sticker bg-[#475569]"></span><span class="cube-sticker bg-[#475569]"></span><span class="cube-sticker bg-[#475569]"></span>
+                <span class="cube-sticker bg-[#475569]"></span><span class="cube-sticker bg-[#475569]"></span><span class="cube-sticker bg-[#475569]"></span>
+                <span class="cube-sticker bg-[#475569]"></span><span class="cube-sticker bg-[#475569]"></span><span class="cube-sticker bg-[#475569]"></span>
+              </div>
+            </div>
+          </div>
+          <h1 class="text-xl font-bold tracking-tight text-slate-900">RubikVault</h1>
+          <p class="text-xs text-slate-500 mt-1">Simulasi Cloud Bucket Storage Akademik</p>
+        </div>
+        <div class="p-7 space-y-5">
+          <div class="space-y-2 text-center">
+            <h2 class="text-sm font-semibold text-slate-900">Masuk untuk Menyinkronkan ke Firebase</h2>
+            <p class="text-xs text-slate-500 leading-relaxed">
+              Seluruh bucket, struktur folder, dan metadata file Anda akan disimpan secara persisten di Cloud Firestore sesuai akun Anda.
+            </p>
+          </div>
+          <button
+            id="btn-google-signin"
+            type="button"
+            class="tactile-btn w-full inline-flex items-center justify-center gap-3 px-4 py-3 text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
+          >
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.9 1.5l2.7-2.6C16.9 3.2 14.7 2.2 12 2.2 6.6 2.2 2.2 6.6 2.2 12s4.4 9.8 9.8 9.8c5.7 0 9.4-4 9.4-9.6 0-.6-.1-1.1-.2-1.6H12z" />
+            </svg>
+            <span>Masuk dengan Google</span>
+          </button>
+          <p id="signin-error-msg" class="hidden text-xs text-red-600 text-center"></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main App Shell (Authenticated) -->
+    <div id="app" class="hidden min-h-screen flex flex-col lg:flex-row">
+      <!-- Mobile Header -->
+      <header class="lg:hidden sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#E5E7EB] px-4 py-3 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-7 h-7 rounded-md bg-slate-900 grid grid-cols-2 gap-0.5 p-1 shrink-0" aria-hidden="true">
+            <span class="rounded-[1px] bg-[#2563EB]"></span>
+            <span class="rounded-[1px] bg-[#059669]"></span>
+            <span class="rounded-[1px] bg-[#D97706]"></span>
+            <span class="rounded-[1px] bg-[#DC2626]"></span>
+          </div>
+          <span class="font-semibold text-base tracking-tight text-slate-900 truncate">RubikVault</span>
+        </div>
+        <button
+          id="mobile-menu-btn"
+          type="button"
+          class="tactile-btn inline-flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-[#E5E7EB] rounded-lg hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+          aria-label="Buka navigasi bucket"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+          <span>Bucket</span>
+        </button>
+      </header>
+
+      <!-- Mobile Sidebar Backdrop -->
+      <div
+        id="sidebar-backdrop"
+        class="fixed inset-0 z-40 bg-slate-900/30 backdrop-blur-[1px] hidden lg:hidden"
+      ></div>
+
+      <!-- Sidebar Navigation -->
+      <aside
+        id="sidebar"
+        class="fixed lg:sticky top-0 left-0 z-50 lg:z-20 h-screen w-[288px] shrink-0 bg-white border-r border-[#E5E7EB] flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-out"
+      >
+        <!-- Brand Header -->
+        <div class="px-5 pt-5 pb-4 border-b border-[#E5E7EB] flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-slate-900 grid grid-cols-2 gap-[3px] p-1.5 shadow-sm shrink-0" aria-hidden="true">
+              <span class="rounded-[2px] bg-[#2563EB]"></span>
+              <span class="rounded-[2px] bg-[#059669]"></span>
+              <span class="rounded-[2px] bg-[#EA580C]"></span>
+              <span class="rounded-[2px] bg-[#D97706]"></span>
+            </div>
+            <div>
+              <h1 class="text-base font-bold tracking-tight text-slate-900 leading-none">RubikVault</h1>
+              <p class="text-[11px] text-slate-500 mt-1 leading-none">Cloud Storage Akademik</p>
+            </div>
+          </div>
+          <button
+            id="mobile-close-btn"
+            type="button"
+            class="lg:hidden p-1.5 text-slate-500 hover:text-slate-900 rounded-md"
+            aria-label="Tutup sidebar"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Interactive 3D Mini Cube Widget -->
+        <div class="px-5 py-4 border-b border-[#E5E7EB] bg-[#FAFAFB] flex items-center gap-4">
+          <div class="cube-stage shrink-0" title="Klik sisi warna untuk memilih bucket, atau seret untuk memutar">
+            <div id="rubik-cube-3d" class="cube-3d"></div>
+          </div>
+          <div class="min-w-0 flex-1">
+            <p class="text-xs font-semibold text-slate-800">Kubus Navigasi 3D</p>
+            <p class="text-[11px] text-slate-500 mt-0.5 leading-snug">
+              Klik sisi warna untuk memilih bucket atau seret untuk memutar.
+            </p>
+            <div id="cube-active-label" class="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-slate-700 truncate">
+              <span id="cube-active-swatch" class="w-2.5 h-2.5 rounded-[2px] shrink-0"></span>
+              <span id="cube-active-name" class="truncate font-mono">bucket-akademik</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bucket List Section -->
+        <div class="flex-1 overflow-y-auto px-3 py-4">
+          <div class="px-2 mb-2.5 flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-500 tracking-tight">
+              Daftar Bucket (<span id="bucket-count-total" class="tabular-nums">0</span>)
+            </span>
+            <button
+              id="btn-open-create-bucket"
+              type="button"
+              class="tactile-btn inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-md shadow-sm whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-1"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
+              <span>Buat bucket</span>
+            </button>
+          </div>
+
+          <nav id="bucket-list" class="space-y-1" aria-label="Daftar bucket penyimpanan"></nav>
+        </div>
+
+        <!-- Segmented Cube Storage Bar -->
+        <div class="p-4 border-t border-[#E5E7EB] bg-white space-y-3">
+          <div>
+            <div class="flex items-baseline justify-between mb-2">
+              <span class="text-xs font-semibold text-slate-700">Kapasitas Terpakai</span>
+              <span class="text-xs font-mono tabular-nums text-slate-600">
+                <span id="total-storage-used" class="font-semibold text-slate-900">0 KB</span>
+                <span class="text-slate-400"> / 50 MB</span>
+              </span>
+            </div>
+            <!-- 18 Segmented Rubik Blocks -->
+            <div
+              id="storage-segments"
+              class="grid gap-1 p-1.5 rounded-lg bg-[#F6F7F9] border border-[#E5E7EB]"
+              style="grid-template-columns: repeat(18, minmax(0, 1fr));"
+              role="progressbar"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+              aria-label="Kapasitas penyimpanan terpakai"
+            ></div>
+            <div class="mt-2 flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+              <span>Total <strong id="total-items-all" class="font-semibold text-slate-700">0</strong> item tersimpan</span>
+              <span id="storage-percent" class="font-mono">0%</span>
+            </div>
+          </div>
+
+          <!-- Signed-in Account Footer -->
+          <div class="pt-3 border-t border-[#E5E7EB] flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span
+                id="user-avatar-initial"
+                class="w-7 h-7 rounded-md bg-slate-900 text-white text-xs font-bold flex items-center justify-center shrink-0"
+              >U</span>
+              <div class="min-w-0">
+                <p id="user-display-name" class="text-xs font-semibold text-slate-900 truncate">Pengguna</p>
+                <p id="user-email-label" class="text-[11px] text-slate-500 truncate"></p>
+              </div>
+            </div>
+            <button
+              id="btn-signout"
+              type="button"
+              class="tactile-btn px-2.5 py-1.5 text-[11px] font-medium text-slate-600 hover:text-slate-900 bg-[#F6F7F9] hover:bg-slate-200/70 border border-[#E5E7EB] rounded-md shrink-0 whitespace-nowrap"
+            >
+              Keluar
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Workspace -->
+      <div class="flex-1 min-w-0 flex flex-col">
+        <!-- Top Workspace Header -->
+        <header id="workspace-header" class="bg-white border-b border-[#E5E7EB] px-4 sm:px-8 py-4">
+          <div class="max-w-[1200px] mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <!-- Breadcrumbs & Active Bucket Title -->
+            <div class="min-w-0">
+              <nav id="breadcrumbs" class="flex items-center flex-wrap gap-1.5 text-xs text-slate-500 mb-1" aria-label="Navigasi folder"></nav>
+              <div class="flex items-center gap-3 min-w-0">
+                <span id="active-bucket-tile" class="w-4 h-4 rounded-[3px] shrink-0 shadow-inner"></span>
+                <h2 id="active-bucket-title" class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 truncate font-mono">
+                  bucket-akademik
+                </h2>
+              </div>
+              <p id="active-bucket-desc" class="text-xs sm:text-sm text-slate-500 mt-0.5 truncate">
+                Penyimpanan data mahasiswa
+              </p>
+            </div>
+
+            <!-- Primary Actions -->
+            <div id="workspace-actions" class="flex items-center flex-wrap gap-2.5 shrink-0">
+              <button
+                id="btn-delete-bucket"
+                type="button"
+                class="tactile-btn inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-red-700 bg-white border border-red-200 hover:bg-red-50 hover:border-red-300 rounded-lg whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+              >
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+                <span>Hapus bucket</span>
+              </button>
+
+              <button
+                id="btn-new-folder"
+                type="button"
+                class="tactile-btn inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 bg-white border border-[#E5E7EB] hover:bg-slate-50 hover:border-slate-300 rounded-lg whitespace-nowrap shrink-0 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+              >
+                <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
+                </svg>
+                <span>Folder baru</span>
+              </button>
+
+              <button
+                id="btn-upload-file"
+                type="button"
+                class="tactile-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white rounded-lg whitespace-nowrap shrink-0 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1"
+                style="background-color: #2563EB;"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                </svg>
+                <span>Unggah file</span>
+              </button>
+              <input
+                id="file-input"
+                type="file"
+                multiple
+                accept=".pdf,.docx,.xlsx,.jpg,.jpeg"
+                class="hidden"
+              />
+            </div>
+          </div>
+        </header>
+
+        <!-- Main Content Viewport -->
+        <main id="workspace-main" class="flex-1 px-4 sm:px-8 py-6">
+          <div id="workspace-body" class="max-w-[1200px] mx-auto space-y-5">
+            <!-- Active Bucket Summary Strip -->
+            <div class="bg-white border border-[#E5E7EB] rounded-xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
+              <div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-slate-600">
+                <div class="flex items-center gap-2">
+                  <span class="text-slate-400">Lokasi saat ini</span>
+                  <span aria-hidden="true" class="text-slate-300">/</span>
+                  <span id="summary-location" class="font-semibold text-slate-900 font-mono">Root Bucket</span>
+                </div>
+                <div class="hidden sm:block h-3.5 w-px bg-[#E5E7EB]"></div>
+                <div class="tabular-nums">
+                  <span id="summary-folders" class="font-semibold text-slate-900">0</span>
+                  <span class="text-slate-500"> Folder</span>
+                  <span class="mx-1.5 text-slate-300">·</span>
+                  <span id="summary-files" class="font-semibold text-slate-900">0</span>
+                  <span class="text-slate-500"> File</span>
+                </div>
+                <div class="hidden sm:block h-3.5 w-px bg-[#E5E7EB]"></div>
+                <div class="tabular-nums">
+                  <span class="text-slate-500">Ukuran bucket: </span>
+                  <span id="summary-bucket-size" class="font-semibold font-mono text-slate-900">0 KB</span>
+                </div>
+              </div>
+
+              <div id="back-root-wrap" class="hidden">
+                <button
+                  id="btn-back-root"
+                  type="button"
+                  class="tactile-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-[#F6F7F9] hover:bg-slate-200/70 border border-[#E5E7EB] rounded-md whitespace-nowrap"
+                >
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                  </svg>
+                  <span>Kembali ke root bucket</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Drag & Drop Upload Zone -->
+            <div
+              id="dropzone"
+              class="relative bg-white border-2 border-dashed border-[#D1D5DB] hover:border-slate-400 rounded-xl px-5 py-4 transition-all duration-150 flex flex-col sm:flex-row items-center justify-between gap-4 cursor-pointer"
+              role="button"
+              tabindex="0"
+              aria-label="Area unggah file drag and drop"
+            >
+              <div class="flex items-center gap-3.5">
+                <div
+                  id="dropzone-icon-box"
+                  class="w-10 h-10 rounded-lg bg-[#F6F7F9] border border-[#E5E7EB] flex items-center justify-center shrink-0 text-slate-600 transition-colors"
+                >
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                  </svg>
+                </div>
+                <div>
+                  <p class="text-sm font-semibold text-slate-800">
+                    Seret &amp; lepas file ke sini, atau klik untuk memilih
+                  </p>
+                  <p class="text-xs text-slate-500 mt-0.5">
+                    Format diizinkan: <span class="font-mono text-slate-700">.pdf · .docx · .xlsx · .jpg</span> — Tersimpan ke
+                    <span id="dropzone-target-label" class="font-semibold text-slate-700">root bucket</span>
+                  </p>
+                </div>
+              </div>
+              <span class="text-xs font-semibold text-slate-600 px-3 py-1.5 rounded-md bg-[#F6F7F9] border border-[#E5E7EB] whitespace-nowrap shrink-0">
+                Pilih File
+              </span>
+            </div>
+
+            <!-- Toolbar: Search + View Mode Toggle -->
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+              <!-- Instant Search -->
+              <div class="relative flex-1 max-w-md">
+                <svg
+                  class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                >
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+                <input
+                  id="search-input"
+                  type="search"
+                  placeholder="Cari nama..."
+                  autocomplete="off"
+                  class="w-full pl-10 pr-9 py-2.5 text-sm bg-white border border-[#E5E7EB] rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-400 transition-all"
+                />
+                <button
+                  id="btn-clear-search"
+                  type="button"
+                  class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded"
+                  aria-label="Hapus kata pencarian"
+                >
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+
+              <!-- View Mode Toggle (List vs Rubik Grid) -->
+              <div class="flex items-center justify-between sm:justify-end gap-3">
+                <span id="search-result-meta" class="text-xs text-slate-500 hidden tabular-nums"></span>
+                <div class="inline-flex items-center p-1 bg-white border border-[#E5E7EB] rounded-lg" role="group" aria-label="Mode tampilan">
+                  <button
+                    id="btn-view-list"
+                    type="button"
+                    class="tactile-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap"
+                    aria-pressed="true"
+                  >
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                    </svg>
+                    <span>Daftar</span>
+                  </button>
+                  <button
+                    id="btn-view-grid"
+                    type="button"
+                    class="tactile-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap"
+                    aria-pressed="false"
+                  >
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM14 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zM14 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z" />
+                    </svg>
+                    <span>Rubik Grid</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Content Explorer (Folders & Files) -->
+            <section id="explorer-container" aria-live="polite"></section>
+          </div>
+
+          <!-- Empty No-Bucket State -->
+          <div id="no-bucket-state" class="hidden max-w-md mx-auto mt-12 bg-white border border-[#E5E7EB] rounded-xl p-8 text-center">
+            <div class="w-12 h-12 rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] mx-auto flex items-center justify-center text-slate-500 mb-3">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+              </svg>
+            </div>
+            <h3 class="text-base font-bold text-slate-900">Belum Ada Bucket di Cloud</h3>
+            <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">
+              Buat bucket penyimpanan baru atau muat 5 bucket akademik bawaan ke Firestore Anda.
+            </p>
+            <div class="mt-5 flex flex-col sm:flex-row items-center justify-center gap-2.5">
+              <button
+                id="btn-empty-create-bucket"
+                type="button"
+                class="tactile-btn w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg shadow-sm"
+              >
+                <span>Buat bucket</span>
+              </button>
+              <button
+                id="btn-empty-seed-defaults"
+                type="button"
+                class="tactile-btn w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-800 bg-[#F6F7F9] hover:bg-slate-200/70 border border-[#E5E7EB] rounded-lg"
+              >
+                <span>Muat 5 Bucket Bawaan</span>
+              </button>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <!-- Modal: Create Bucket -->
+    <div
+      id="modal-create-bucket"
+      class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-create-bucket-title"
+    >
+      <div class="bg-white border border-[#E5E7EB] rounded-xl shadow-xl w-full max-w-md overflow-hidden">
+        <div class="px-5 py-4 border-b border-[#E5E7EB] flex items-center justify-between">
+          <h3 id="modal-create-bucket-title" class="text-base font-bold text-slate-900">Buat Bucket Baru</h3>
+          <button type="button" data-close-modal="modal-create-bucket" class="p-1 text-slate-400 hover:text-slate-700 rounded">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <form id="form-create-bucket" class="p-5 space-y-4">
+          <div>
+            <label for="input-bucket-name" class="block text-xs font-semibold text-slate-700 mb-1.5">Nama Bucket</label>
+            <input
+              id="input-bucket-name"
+              type="text"
+              required
+              maxlength="42"
+              placeholder="misal: bucket-penelitian"
+              class="w-full px-3.5 py-2.5 text-sm font-mono bg-white border border-[#E5E7EB] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-500"
+            />
+            <p class="text-[11px] text-slate-500 mt-1">Gunakan huruf kecil, angka, atau tanda hubung (-).</p>
+          </div>
+          <div>
+            <label for="input-bucket-desc" class="block text-xs font-semibold text-slate-700 mb-1.5">Deskripsi Singkat</label>
+            <input
+              id="input-bucket-desc"
+              type="text"
+              maxlength="100"
+              placeholder="misal: Penyimpanan dokumen riset & hibah"
+              class="w-full px-3.5 py-2.5 text-sm bg-white border border-[#E5E7EB] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-500"
+            />
+          </div>
+          <div>
+            <span class="block text-xs font-semibold text-slate-700 mb-2">Pilih Warna Kubus Rubik</span>
+            <div id="bucket-color-picker" class="grid grid-cols-3 gap-2"></div>
+          </div>
+          <div class="pt-2 flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              data-close-modal="modal-create-bucket"
+              class="tactile-btn px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-[#E5E7EB] hover:bg-slate-50 rounded-lg"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              class="tactile-btn px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg shadow-sm"
+            >
+              Simpan Bucket
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Modal: Create Folder -->
+    <div
+      id="modal-create-folder"
+      class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-create-folder-title"
+    >
+      <div class="bg-white border border-[#E5E7EB] rounded-xl shadow-xl w-full max-w-md overflow-hidden">
+        <div class="px-5 py-4 border-b border-[#E5E7EB] flex items-center justify-between">
+          <h3 id="modal-create-folder-title" class="text-base font-bold text-slate-900">Buat Folder Baru</h3>
+          <button type="button" data-close-modal="modal-create-folder" class="p-1 text-slate-400 hover:text-slate-700 rounded">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <form id="form-create-folder" class="p-5 space-y-4">
+          <div>
+            <label for="input-folder-name" class="block text-xs font-semibold text-slate-700 mb-1.5">Nama Folder</label>
+            <input
+              id="input-folder-name"
+              type="text"
+              required
+              maxlength="64"
+              placeholder="misal: Laporan_Praktikum"
+              class="w-full px-3.5 py-2.5 text-sm font-mono bg-white border border-[#E5E7EB] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-500"
+            />
+            <p class="text-[11px] text-slate-500 mt-1">
+              Folder akan dibuat di dalam <span id="folder-target-bucket-name" class="font-semibold font-mono text-slate-700"></span>.
+            </p>
+          </div>
+          <div class="pt-2 flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              data-close-modal="modal-create-folder"
+              class="tactile-btn px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-[#E5E7EB] hover:bg-slate-50 rounded-lg"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              class="tactile-btn px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg shadow-sm"
+            >
+              Buat Folder
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Modal: Confirm Delete -->
+    <div
+      id="modal-confirm-delete"
+      class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-confirm-title"
+    >
+      <div class="bg-white border border-[#E5E7EB] rounded-xl shadow-xl w-full max-w-md overflow-hidden">
+        <div class="p-5">
+          <div class="flex items-start gap-3.5">
+            <div class="w-10 h-10 rounded-lg bg-red-50 border border-red-100 text-red-600 flex items-center justify-center shrink-0">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+              </svg>
+            </div>
+            <div>
+              <h3 id="modal-confirm-title" class="text-base font-bold text-slate-900">Konfirmasi Hapus</h3>
+              <p id="modal-confirm-message" class="text-sm text-slate-600 mt-1 leading-relaxed"></p>
+            </div>
+          </div>
+          <div class="mt-5 flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              data-close-modal="modal-confirm-delete"
+              class="tactile-btn px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-[#E5E7EB] hover:bg-slate-50 rounded-lg"
+            >
+              Batal
+            </button>
+            <button
+              id="btn-confirm-delete-action"
+              type="button"
+              class="tactile-btn px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg shadow-sm"
+            >
+              Ya, Hapus
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: File Detail Preview -->
+    <div
+      id="modal-file-detail"
+      class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-file-detail-title"
+    >
+      <div class="bg-white border border-[#E5E7EB] rounded-xl shadow-xl w-full max-w-md overflow-hidden">
+        <div class="px-5 py-4 border-b border-[#E5E7EB] flex items-center justify-between">
+          <h3 id="modal-file-detail-title" class="text-base font-bold text-slate-900">Detail Objek File</h3>
+          <button type="button" data-close-modal="modal-file-detail" class="p-1 text-slate-400 hover:text-slate-700 rounded">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <div id="modal-file-detail-body" class="p-5 space-y-4"></div>
+      </div>
+    </div>
+
+    <!-- Toast Notification Container (Bottom Right) -->
+    <div
+      id="toast-container"
+      class="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0"
+      aria-live="polite"
+    ></div>
+
+    <script type="module">
+      import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js';
+      import {
+        getAuth,
+        GoogleAuthProvider,
+        onAuthStateChanged,
+        signInWithPopup,
+        signOut,
+      } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-auth.js';
+      import {
+        getFirestore,
+        doc,
+        getDoc,
+        getDocFromServer,
+        setDoc,
+        updateDoc,
+        writeBatch,
+        collection,
+        query,
+        where,
+        limit,
+        onSnapshot,
+        serverTimestamp,
+      } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js';
+
+      // =========================================================================
+      // 1. FIREBASE INITIALIZATION & CONNECTION TEST
+      // =========================================================================
+      const cfg = await fetch('/firebase-applet-config.json').then((r) => {
+        if (!r.ok) throw new Error('Gagal memuat konfigurasi firebase-applet-config.json');
+        return r.json();
+      });
+
+      const firebaseApp = initializeApp(cfg);
+      const auth = getAuth(firebaseApp);
+      const db = getFirestore(firebaseApp, cfg.firestoreDatabaseId);
+      const googleProvider = new GoogleAuthProvider();
+
+      const OperationType = {
+        CREATE: 'create',
+        UPDATE: 'update',
+        DELETE: 'delete',
+        LIST: 'list',
+        GET: 'get',
+        WRITE: 'write',
+      };
+
+      function handleFirestoreError(error, operationType, path) {
+        const currentUser = auth.currentUser;
+        const errInfo = {
+          error: error instanceof Error ? error.message : String(error),
+          authInfo: {
+            userId: currentUser?.uid ?? null,
+            email: currentUser?.email ?? null,
+            emailVerified: currentUser?.emailVerified ?? null,
+            isAnonymous: currentUser?.isAnonymous ?? null,
+            tenantId: currentUser?.tenantId ?? null,
+            providerInfo:
+              currentUser?.providerData?.map((provider) => ({
+                providerId: provider.providerId,
+                email: provider.email,
+              })) || [],
+          },
+          operationType,
+          path,
+        };
+        console.error('Firestore Error: ', JSON.stringify(errInfo));
+        if (errInfo.error.includes('Quota exceeded')) {
+          showToast('Kuota harian Firestore tercapai. Silakan coba lagi besok atau tingkatkan paket proyek Firebase.', 'error');
+        } else {
+          showToast('Operasi Firebase gagal: ' + errInfo.error, 'error');
+        }
+        throw new Error(JSON.stringify(errInfo));
+      }
+
+      async function testConnection() {
+        try {
+          await getDocFromServer(doc(db, 'test', 'connection'));
+        } catch (error) {
+          if (error instanceof Error && error.message.includes('the client is offline')) {
+            console.error('Please check your Firebase configuration.');
+            showToast('Koneksi Firebase sedang offline. Periksa jaringan Anda.', 'error');
+          }
+        }
+      }
+      testConnection();
+
+      // =========================================================================
+      // 2. CONSTANTS & RUBIK PALETTE
+      // =========================================================================
+      const TOTAL_QUOTA_BYTES = 50 * 1024 * 1024;
+      const ALLOWED_EXTENSIONS = ['pdf', 'docx', 'xlsx', 'jpg', 'jpeg'];
+
+      const RUBIK_COLORS = [
+        {
+          id: 'blue',
+          name: 'Biru',
+          hex: '#2563EB',
+          tint: 'rgba(37, 99, 235, 0.08)',
+          ring: 'rgba(37, 99, 235, 0.18)',
+          faceClass: 'face-front',
+          rotX: -14,
+          rotY: 18,
+        },
+        {
+          id: 'green',
+          name: 'Hijau',
+          hex: '#059669',
+          tint: 'rgba(5, 150, 105, 0.08)',
+          ring: 'rgba(5, 150, 105, 0.18)',
+          faceClass: 'face-right',
+          rotX: -14,
+          rotY: -72,
+        },
+        {
+          id: 'amber',
+          name: 'Amber',
+          hex: '#D97706',
+          tint: 'rgba(217, 119, 6, 0.08)',
+          ring: 'rgba(217, 119, 6, 0.18)',
+          faceClass: 'face-back',
+          rotX: -14,
+          rotY: 162,
+        },
+        {
+          id: 'orange',
+          name: 'Oranye',
+          hex: '#EA580C',
+          tint: 'rgba(234, 88, 12, 0.08)',
+          ring: 'rgba(234, 88, 12, 0.18)',
+          faceClass: 'face-left',
+          rotX: -14,
+          rotY: 108,
+        },
+        {
+          id: 'red',
+          name: 'Merah',
+          hex: '#DC2626',
+          tint: 'rgba(220, 38, 38, 0.08)',
+          ring: 'rgba(220, 38, 38, 0.18)',
+          faceClass: 'face-top',
+          rotX: -78,
+          rotY: 22,
+        },
+        {
+          id: 'slate',
+          name: 'Slate',
+          hex: '#475569',
+          tint: 'rgba(71, 85, 105, 0.08)',
+          ring: 'rgba(71, 85, 105, 0.18)',
+          faceClass: 'face-bottom',
+          rotX: 78,
+          rotY: 22,
+        },
+      ];
+
+      function getColorMeta(colorId) {
+        return RUBIK_COLORS.find((c) => c.id === colorId) || RUBIK_COLORS[0];
+      }
+
+      // =========================================================================
+      // 3. APPLICATION STATE & REAL-TIME LISTENERS
+      // =========================================================================
+      const state = {
+        authReady: false,
+        user: null,
+        activeBucketId: null,
+        currentFolderId: null,
+        viewMode: 'list',
+        buckets: [],
+        folders: [],
+        files: [],
+      };
+
+      let searchQuery = '';
+      let selectedCreateColor = 'slate';
+      let pendingDeleteAction = null;
+      let isSeeding = false;
+      const sessionObjectUrls = new Map();
+      let unsubscribers = [];
+
+      // 3D Cube Rotation State
+      let cubeRotX = -14;
+      let cubeRotY = 18;
+      let isCubeDragging = false;
+      let dragStartX = 0;
+      let dragStartY = 0;
+      let dragMoved = false;
+
+      function uid(prefix) {
+        return prefix + '-' + Math.random().toString(36).slice(2, 8) + '-' + Date.now().toString(36);
+      }
+
+      function clearListeners() {
+        unsubscribers.forEach((unsub) => {
+          try {
+            unsub();
+          } catch (e) {
+            // ignore
+          }
+        });
+        unsubscribers = [];
+      }
+
+      // =========================================================================
+      // 4. DEFAULT ACADEMIC SEEDING (Guarded by userPrefs/{uid} sentinel)
+      // =========================================================================
+      async function seedAcademicDefaultsForUser(user) {
+        if (!user || isSeeding) return;
+        isSeeding = true;
+        try {
+          const uidVal = user.uid;
+          const prefRef = doc(db, 'userPrefs', uidVal);
+          let prefSnap;
+          try {
+            prefSnap = await getDoc(prefRef);
+          } catch (err) {
+            handleFirestoreError(err, OperationType.GET, `userPrefs/${uidVal}`);
+          }
+
+          if (prefSnap && prefSnap.exists() && state.buckets.length > 0) {
+            return;
+          }
+
+          const seedDefs = [
+            {
+              key: 'akademik',
+              name: 'bucket-akademik',
+              description: 'Penyimpanan data mahasiswa',
+              colorId: 'blue',
+              folders: ['Data_Mahasiswa', 'Data_Nilai', 'Kartu_Rencana_Studi', 'Transkrip_Nilai'],
+              files: [
+                { folderIdx: 0, name: 'Daftar_Mahasiswa_Aktif_2026.xlsx', ext: 'xlsx', size: 1482000 },
+                { folderIdx: 1, name: 'Rekap_Nilai_Semester_Ganjil.pdf', ext: 'pdf', size: 2150400 },
+                { folderIdx: null, name: 'Panduan_Portal_Akademik.pdf', ext: 'pdf', size: 890000 },
+              ],
+            },
+            {
+              key: 'dosen',
+              name: 'bucket-dosen',
+              description: 'Penyimpanan data dosen',
+              colorId: 'green',
+              folders: ['Data_Dosen', 'RPS', 'Materi_Pengajaran'],
+              files: [
+                { folderIdx: 1, name: 'RPS_Rekayasa_Perangkat_Lunak.docx', ext: 'docx', size: 642000 },
+              ],
+            },
+            {
+              key: 'materi',
+              name: 'bucket-materi',
+              description: 'Penyimpanan materi perkuliahan',
+              colorId: 'amber',
+              folders: ['Modul_Kuliah', 'Slide_Presentasi', 'Silabus_Semester'],
+              files: [
+                { folderIdx: 0, name: 'Modul_01_Arsitektur_Cloud.pdf', ext: 'pdf', size: 3240000 },
+              ],
+            },
+            {
+              key: 'administrasi',
+              name: 'bucket-administrasi',
+              description: 'Dokumen administrasi',
+              colorId: 'orange',
+              folders: ['Surat_Keputusan', 'Kalender_Akademik', 'Formulir_Administrasi'],
+              files: [
+                { folderIdx: 1, name: 'Kalender_Akademik_2026_2027.jpg', ext: 'jpg', size: 1120000 },
+              ],
+            },
+            {
+              key: 'arsip',
+              name: 'bucket-arsip',
+              description: 'Penyimpanan arsip akademik',
+              colorId: 'red',
+              folders: ['Arsip_Skripsi', 'Arsip_Wisuda', 'Dokumen_Akreditasi'],
+              files: [
+                { folderIdx: 2, name: 'Borang_Akreditasi_Prodi.pdf', ext: 'pdf', size: 4680000 },
+              ],
+            },
+          ];
+
+          // Batch 1: Create Buckets + UserPref sentinel (buckets must exist before folders validate exists())
+          const batchBuckets = writeBatch(db);
+          const createdBuckets = [];
+          seedDefs.forEach((bDef) => {
+            const bId = uid('b');
+            createdBuckets.push({ bId, bDef });
+            batchBuckets.set(doc(db, 'buckets', bId), {
+              ownerId: uidVal,
+              name: bDef.name,
+              description: bDef.description,
+              colorId: bDef.colorId,
+              createdAt: serverTimestamp(),
+            });
+          });
+          batchBuckets.set(prefRef, {
+            ownerId: uidVal,
+            seeded: true,
+            viewMode: state.viewMode || 'list',
+            updatedAt: serverTimestamp(),
+          });
+
+          try {
+            await batchBuckets.commit();
+          } catch (err) {
+            handleFirestoreError(err, OperationType.WRITE, 'buckets');
+          }
+
+          // Step 2: Create Folders in small batches (<= 4 per batch) so rule get/exists stays well under limits
+          const folderMap = new Map();
+          const folderDocs = [];
+          createdBuckets.forEach(({ bId, bDef }) => {
+            const fIds = [];
+            bDef.folders.forEach((fName) => {
+              const fId = uid('f');
+              fIds.push(fId);
+              folderDocs.push({
+                id: fId,
+                data: {
+                  ownerId: uidVal,
+                  bucketId: bId,
+                  name: fName,
+                  createdAt: serverTimestamp(),
+                },
+              });
+            });
+            folderMap.set(bId, fIds);
+          });
+
+          try {
+            await Promise.all(
+              folderDocs.map((item) => setDoc(doc(db, 'folders', item.id), item.data))
+            );
+          } catch (err) {
+            handleFirestoreError(err, OperationType.WRITE, 'folders');
+          }
+
+          // Step 3: Create Sample Files individually via setDoc (avoids batch get/exists rule lookup limit)
+          const fileDocs = [];
+          createdBuckets.forEach(({ bId, bDef }) => {
+            const fIds = folderMap.get(bId) || [];
+            bDef.files.forEach((fileDef) => {
+              const fileId = uid('file');
+              const targetFolderId =
+                fileDef.folderIdx !== null && fIds[fileDef.folderIdx] ? fIds[fileDef.folderIdx] : null;
+              fileDocs.push({
+                id: fileId,
+                data: {
+                  ownerId: uidVal,
+                  bucketId: bId,
+                  folderId: targetFolderId,
+                  name: fileDef.name,
+                  ext: fileDef.ext,
+                  size: fileDef.size,
+                  uploadedAt: serverTimestamp(),
+                },
+              });
+            });
+          });
+
+          try {
+            await Promise.all(
+              fileDocs.map((item) => setDoc(doc(db, 'files', item.id), item.data))
+            );
+          } catch (err) {
+            handleFirestoreError(err, OperationType.WRITE, 'files');
+          }
+
+          state.activeBucketId = createdBuckets[0].bId;
+          state.currentFolderId = null;
+          showToast('5 bucket akademik bawaan berhasil disimpan ke Firebase.', 'success');
+        } finally {
+          isSeeding = false;
+        }
+      }
+
+      // =========================================================================
+      // 5. AUTHENTICATION & FIRESTORE SUBSCRIPTIONS
+      // =========================================================================
+      async function signInWithGoogle() {
+        const errEl = document.getElementById('signin-error-msg');
+        errEl.classList.add('hidden');
+        let result;
+        try {
+          result = await signInWithPopup(auth, googleProvider);
+        } catch (err) {
+          console.error('Sign-in error:', err);
+          errEl.textContent = 'Gagal masuk dengan Google. Pastikan pop-up diizinkan dan coba lagi.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+
+        if (result && result.user) {
+          try {
+            const prefSnap = await getDoc(doc(db, 'userPrefs', result.user.uid));
+            if (!prefSnap.exists()) {
+              await seedAcademicDefaultsForUser(result.user);
+            }
+          } catch (err) {
+            console.error('Post-signin initialization error:', err);
+          }
+        }
+      }
+
+      async function handleSignOut() {
+        clearListeners();
+        await signOut(auth);
+      }
+
+      function attachFirestoreListeners(uidVal) {
+        clearListeners();
+
+        // 1. User Prefs listener (viewMode)
+        const prefRef = doc(db, 'userPrefs', uidVal);
+        const unsubPref = onSnapshot(
+          prefRef,
+          (snap) => {
+            if (snap.exists()) {
+              const data = snap.data();
+              if (data.viewMode === 'list' || data.viewMode === 'grid') {
+                state.viewMode = data.viewMode;
+                render();
+              }
+            }
+          },
+          (err) => handleFirestoreError(err, OperationType.GET, `userPrefs/${uidVal}`)
+        );
+
+        // 2. Buckets listener
+        const bucketsQ = query(collection(db, 'buckets'), where('ownerId', '==', uidVal), limit(100));
+        const unsubBuckets = onSnapshot(
+          bucketsQ,
+          (snap) => {
+            state.buckets = snap.docs
+              .map((d) => ({ id: d.id, ...d.data() }))
+              .sort((a, b) => toMillis(a.createdAt) - toMillis(b.createdAt));
+
+            if (!state.activeBucketId || !state.buckets.some((b) => b.id === state.activeBucketId)) {
+              state.activeBucketId = state.buckets[0] ? state.buckets[0].id : null;
+              state.currentFolderId = null;
+            }
+            render();
+          },
+          (err) => handleFirestoreError(err, OperationType.LIST, 'buckets')
+        );
+
+        // 3. Folders listener
+        const foldersQ = query(collection(db, 'folders'), where('ownerId', '==', uidVal), limit(250));
+        const unsubFolders = onSnapshot(
+          foldersQ,
+          (snap) => {
+            state.folders = snap.docs
+              .map((d) => ({ id: d.id, ...d.data() }))
+              .sort((a, b) => a.name.localeCompare(b.name));
+
+            if (state.currentFolderId && !state.folders.some((f) => f.id === state.currentFolderId)) {
+              state.currentFolderId = null;
+            }
+            render();
+          },
+          (err) => handleFirestoreError(err, OperationType.LIST, 'folders')
+        );
+
+        // 4. Files listener
+        const filesQ = query(collection(db, 'files'), where('ownerId', '==', uidVal), limit(400));
+        const unsubFiles = onSnapshot(
+          filesQ,
+          (snap) => {
+            state.files = snap.docs
+              .map((d) => ({ id: d.id, ...d.data() }))
+              .sort((a, b) => toMillis(b.uploadedAt) - toMillis(a.uploadedAt));
+            render();
+          },
+          (err) => handleFirestoreError(err, OperationType.LIST, 'files')
+        );
+
+        unsubscribers.push(unsubPref, unsubBuckets, unsubFolders, unsubFiles);
+      }
+
+      onAuthStateChanged(auth, async (user) => {
+        state.authReady = true;
+        state.user = user || null;
+
+        document.getElementById('auth-loading-screen').classList.add('hidden');
+
+        if (!user) {
+          clearListeners();
+          state.buckets = [];
+          state.folders = [];
+          state.files = [];
+          state.activeBucketId = null;
+          state.currentFolderId = null;
+          document.getElementById('app').classList.add('hidden');
+          document.getElementById('auth-signin-screen').classList.remove('hidden');
+          return;
+        }
+
+        document.getElementById('auth-signin-screen').classList.add('hidden');
+        document.getElementById('app').classList.remove('hidden');
+
+        const displayName = user.displayName || 'Pengguna Akademik';
+        document.getElementById('user-display-name').textContent = displayName;
+        document.getElementById('user-email-label').textContent = user.email || '';
+        document.getElementById('user-avatar-initial').textContent = displayName.charAt(0).toUpperCase();
+
+        attachFirestoreListeners(user.uid);
+      });
+
+      // =========================================================================
+      // 6. FORMATTERS & HELPERS
+      // =========================================================================
+      function toMillis(ts) {
+        if (!ts) return Date.now();
+        if (typeof ts.toMillis === 'function') return ts.toMillis();
+        if (typeof ts === 'number') return ts;
+        return Date.now();
+      }
+
+      function formatBytes(bytes) {
+        if (bytes === 0) return '0 B';
+        const units = ['B', 'KB', 'MB', 'GB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(1024));
+        const val = bytes / Math.pow(1024, i);
+        return (i === 0 ? val : val.toFixed(val >= 100 ? 0 : 1)) + ' ' + units[i];
+      }
+
+      function formatDate(ts) {
+        return new Intl.DateTimeFormat('id-ID', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        }).format(new Date(toMillis(ts)));
+      }
+
+      function escapeHTML(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function getActiveBucket() {
+        if (!state.buckets.length) return null;
+        return state.buckets.find((b) => b.id === state.activeBucketId) || state.buckets[0];
+      }
+
+      function getActiveFolder() {
+        if (!state.currentFolderId) return null;
+        return state.folders.find((f) => f.id === state.currentFolderId) || null;
+      }
+
+      function getBucketStats(bucketId) {
+        const folders = state.folders.filter((f) => f.bucketId === bucketId);
+        const files = state.files.filter((f) => f.bucketId === bucketId);
+        const size = files.reduce((acc, f) => acc + (f.size || 0), 0);
+        return {
+          folderCount: folders.length,
+          fileCount: files.length,
+          totalItems: folders.length + files.length,
+          size,
+        };
+      }
+
+      function getExtBadgeStyle(ext) {
+        const clean = (ext || '').toLowerCase();
+        if (clean === 'pdf') return { label: 'PDF', color: '#DC2626', bg: 'rgba(220,38,38,0.08)' };
+        if (clean === 'docx') return { label: 'DOCX', color: '#2563EB', bg: 'rgba(37,99,235,0.08)' };
+        if (clean === 'xlsx') return { label: 'XLSX', color: '#059669', bg: 'rgba(5,150,105,0.08)' };
+        return { label: clean.toUpperCase() || 'IMG', color: '#D97706', bg: 'rgba(217,119,6,0.08)' };
+      }
+
+      // =========================================================================
+      // 7. TOAST NOTIFICATIONS (Bottom Right)
+      // =========================================================================
+      function showToast(message, type = 'success') {
+        const container = document.getElementById('toast-container');
+        const toast = document.createElement('div');
+        toast.className =
+          'toast-enter pointer-events-auto bg-white border border-[#E5E7EB] rounded-xl shadow-lg p-3.5 flex items-start gap-3';
+
+        let iconHtml = '';
+        if (type === 'success') {
+          iconHtml =
+            '<span class="w-6 h-6 rounded-md bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg></span>';
+        } else if (type === 'error') {
+          iconHtml =
+            '<span class="w-6 h-6 rounded-md bg-red-50 text-red-600 flex items-center justify-center shrink-0"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></span>';
+        } else {
+          iconHtml =
+            '<span class="w-6 h-6 rounded-md bg-amber-50 text-amber-600 flex items-center justify-center shrink-0"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M12 3a9 9 0 100 18 9 9 0 000-18z"/></svg></span>';
+        }
+
+        toast.innerHTML = `
+          ${iconHtml}
+          <div class="flex-1 min-w-0">
+            <p class="text-xs font-medium text-slate-800 leading-snug">${escapeHTML(message)}</p>
+          </div>
+          <button type="button" class="text-slate-400 hover:text-slate-700 p-0.5 shrink-0" aria-label="Tutup notifikasi">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        `;
+
+        const closeBtn = toast.querySelector('button');
+        const removeToast = () => {
+          toast.style.opacity = '0';
+          toast.style.transform = 'translateY(6px)';
+          toast.style.transition = 'opacity 150ms ease, transform 150ms ease';
+          setTimeout(() => toast.remove(), 160);
+        };
+        closeBtn.addEventListener('click', removeToast);
+
+        container.appendChild(toast);
+        setTimeout(removeToast, 3800);
+      }
+
+      // =========================================================================
+      // 8. INTERACTIVE 3D RUBIK MINI CUBE
+      // =========================================================================
+      function initCubeFaces() {
+        const cubeEl = document.getElementById('rubik-cube-3d');
+        cubeEl.innerHTML = '';
+
+        RUBIK_COLORS.forEach((color) => {
+          const face = document.createElement('div');
+          face.className = `cube-face ${color.faceClass}`;
+          face.dataset.colorId = color.id;
+          face.title = `Pilih bucket warna ${color.name}`;
+
+          for (let i = 0; i < 9; i++) {
+            const sticker = document.createElement('span');
+            sticker.className = 'cube-sticker';
+            sticker.style.backgroundColor = color.hex;
+            face.appendChild(sticker);
+          }
+
+          face.addEventListener('click', (e) => {
+            if (dragMoved) return;
+            e.stopPropagation();
+            const matchingBucket = state.buckets.find((b) => b.colorId === color.id);
+            if (matchingBucket) {
+              selectBucket(matchingBucket.id);
+            } else {
+              rotateCubeToColor(color.id);
+              showToast(`Belum ada bucket berwarna ${color.name}. Klik "Buat bucket" untuk membuatnya.`, 'info');
+            }
+          });
+
+          cubeEl.appendChild(face);
+        });
+
+        cubeEl.addEventListener('pointerdown', (e) => {
+          isCubeDragging = true;
+          dragMoved = false;
+          dragStartX = e.clientX;
+          dragStartY = e.clientY;
+          cubeEl.classList.add('is-dragging');
+          cubeEl.setPointerCapture(e.pointerId);
+        });
+
+        cubeEl.addEventListener('pointermove', (e) => {
+          if (!isCubeDragging) return;
+          const dx = e.clientX - dragStartX;
+          const dy = e.clientY - dragStartY;
+          if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+            dragMoved = true;
+          }
+          cubeRotY += dx * 0.85;
+          cubeRotX -= dy * 0.85;
+          dragStartX = e.clientX;
+          dragStartY = e.clientY;
+          applyCubeTransform();
+        });
+
+        const endDrag = () => {
+          if (!isCubeDragging) return;
+          isCubeDragging = false;
+          cubeEl.classList.remove('is-dragging');
+          setTimeout(() => {
+            dragMoved = false;
+          }, 40);
+        };
+        cubeEl.addEventListener('pointerup', endDrag);
+        cubeEl.addEventListener('pointercancel', endDrag);
+      }
+
+      function applyCubeTransform() {
+        const cubeEl = document.getElementById('rubik-cube-3d');
+        cubeEl.style.transform = `rotateX(${cubeRotX}deg) rotateY(${cubeRotY}deg)`;
+      }
+
+      function rotateCubeToColor(colorId) {
+        const meta = getColorMeta(colorId);
+        cubeRotX = meta.rotX;
+        cubeRotY = meta.rotY;
+        applyCubeTransform();
+
+        const faces = document.querySelectorAll('#rubik-cube-3d .cube-face');
+        faces.forEach((f) => {
+          f.classList.toggle('is-active-face', f.dataset.colorId === colorId);
+        });
+      }
+
+      // =========================================================================
+      // 9. CORE FIRESTORE CRUD ACTIONS
+      // =========================================================================
+      function selectBucket(bucketId) {
+        const bucket = state.buckets.find((b) => b.id === bucketId);
+        if (!bucket) return;
+        state.activeBucketId = bucketId;
+        state.currentFolderId = null;
+        searchQuery = '';
+        document.getElementById('search-input').value = '';
+        render();
+        closeMobileSidebar();
+      }
+
+      function enterFolder(folderId) {
+        const folder = state.folders.find((f) => f.id === folderId && f.bucketId === state.activeBucketId);
+        if (!folder) return;
+        state.currentFolderId = folderId;
+        searchQuery = '';
+        document.getElementById('search-input').value = '';
+        render();
+      }
+
+      function exitToRoot() {
+        state.currentFolderId = null;
+        render();
+      }
+
+      async function createBucket(nameRaw, descRaw, colorId) {
+        if (!state.user) return false;
+        const cleanName = nameRaw
+          .trim()
+          .toLowerCase()
+          .replace(/\s+/g, '-')
+          .replace(/[^a-z0-9_-]/g, '')
+          .slice(0, 42);
+
+        if (!cleanName || !/^[a-z0-9_-]+$/.test(cleanName)) {
+          showToast('Nama bucket tidak valid.', 'error');
+          return false;
+        }
+        if (state.buckets.some((b) => b.name.toLowerCase() === cleanName)) {
+          showToast(`Bucket "${cleanName}" sudah ada.`, 'error');
+          return false;
+        }
+
+        const bucketId = uid('b');
+        const safeColor = RUBIK_COLORS.some((c) => c.id === colorId) ? colorId : 'slate';
+        const safeDesc = (descRaw.trim() || 'Bucket penyimpanan akademik').slice(0, 100);
+
+        try {
+          await setDoc(doc(db, 'buckets', bucketId), {
+            ownerId: state.user.uid,
+            name: cleanName,
+            description: safeDesc,
+            colorId: safeColor,
+            createdAt: serverTimestamp(),
+          });
+          state.activeBucketId = bucketId;
+          state.currentFolderId = null;
+          searchQuery = '';
+          document.getElementById('search-input').value = '';
+          showToast(`Bucket "${cleanName}" berhasil disimpan ke Firebase.`, 'success');
+          return true;
+        } catch (err) {
+          handleFirestoreError(err, OperationType.CREATE, `buckets/${bucketId}`);
+          return false;
+        }
+      }
+
+      function confirmDeleteBucket() {
+        const bucket = getActiveBucket();
+        if (!bucket || !state.user) return;
+
+        const stats = getBucketStats(bucket.id);
+        openConfirmModal(
+          'Hapus Bucket?',
+          `Bucket "${bucket.name}" berisi ${stats.folderCount} folder dan ${stats.fileCount} file. Semua data di dalamnya akan dihapus permanen dari Firestore.`,
+          async () => {
+            const batch = writeBatch(db);
+            state.files
+              .filter((f) => f.bucketId === bucket.id)
+              .forEach((f) => batch.delete(doc(db, 'files', f.id)));
+            state.folders
+              .filter((f) => f.bucketId === bucket.id)
+              .forEach((f) => batch.delete(doc(db, 'folders', f.id)));
+            batch.delete(doc(db, 'buckets', bucket.id));
+
+            try {
+              await batch.commit();
+              state.currentFolderId = null;
+              showToast(`Bucket "${bucket.name}" berhasil dihapus.`, 'success');
+            } catch (err) {
+              handleFirestoreError(err, OperationType.DELETE, `buckets/${bucket.id}`);
+            }
+          }
+        );
+      }
+
+      async function createFolder(nameRaw) {
+        const bucket = getActiveBucket();
+        if (!bucket || !state.user) return false;
+
+        const cleanName = nameRaw.trim().replace(/[\\/:*?"<>|]/g, '_').slice(0, 64);
+        if (!cleanName) {
+          showToast('Nama folder tidak boleh kosong.', 'error');
+          return false;
+        }
+
+        const duplicate = state.folders.some(
+          (f) => f.bucketId === bucket.id && f.name.toLowerCase() === cleanName.toLowerCase()
+        );
+        if (duplicate) {
+          showToast(`Folder "${cleanName}" sudah ada di bucket ini.`, 'error');
+          return false;
+        }
+
+        const folderId = uid('f');
+        try {
+          await setDoc(doc(db, 'folders', folderId), {
+            ownerId: state.user.uid,
+            bucketId: bucket.id,
+            name: cleanName,
+            createdAt: serverTimestamp(),
+          });
+          showToast(`Folder "${cleanName}" berhasil dibuat.`, 'success');
+          return true;
+        } catch (err) {
+          handleFirestoreError(err, OperationType.CREATE, `folders/${folderId}`);
+          return false;
+        }
+      }
+
+      function confirmDeleteFolder(folderId) {
+        const folder = state.folders.find((f) => f.id === folderId);
+        if (!folder || !state.user) return;
+        const innerFiles = state.files.filter((f) => f.folderId === folderId);
+
+        openConfirmModal(
+          'Hapus Folder?',
+          innerFiles.length > 0
+            ? `Folder "${folder.name}" memiliki ${innerFiles.length} file di dalamnya. Menghapus folder ini juga akan menghapus seluruh file tersebut.`
+            : `Apakah Anda yakin ingin menghapus folder "${folder.name}"?`,
+          async () => {
+            const batch = writeBatch(db);
+            innerFiles.forEach((f) => batch.delete(doc(db, 'files', f.id)));
+            batch.delete(doc(db, 'folders', folderId));
+
+            try {
+              await batch.commit();
+              if (state.currentFolderId === folderId) {
+                state.currentFolderId = null;
+              }
+              showToast(`Folder "${folder.name}" dihapus.`, 'success');
+            } catch (err) {
+              handleFirestoreError(err, OperationType.DELETE, `folders/${folderId}`);
+            }
+          }
+        );
+      }
+
+      async function handleFilesUpload(fileList) {
+        const bucket = getActiveBucket();
+        if (!bucket || !state.user) {
+          showToast('Pilih atau buat bucket terlebih dahulu.', 'error');
+          return;
+        }
+        if (!fileList || fileList.length === 0) return;
+
+        const validFiles = [];
+        const rejected = [];
+
+        Array.from(fileList).forEach((file) => {
+          const parts = file.name.split('.');
+          const ext = parts.length > 1 ? parts.pop().toLowerCase() : '';
+          if (!ALLOWED_EXTENSIONS.includes(ext)) {
+            rejected.push(file.name);
+            return;
+          }
+          const normalizedExt = ext === 'jpeg' ? 'jpg' : ext;
+          const safeSize = Math.min(Math.max(0, Number(file.size) || 1024), 104857600);
+          validFiles.push({
+            file,
+            name: file.name.slice(0, 180),
+            ext: normalizedExt,
+            size: safeSize,
+          });
+        });
+
+        if (validFiles.length > 0) {
+          const fileWrites = validFiles.map((item) => {
+            const fileId = uid('file');
+            try {
+              sessionObjectUrls.set(fileId, URL.createObjectURL(item.file));
+            } catch (e) {
+              // ignore
+            }
+            return setDoc(doc(db, 'files', fileId), {
+              ownerId: state.user.uid,
+              bucketId: bucket.id,
+              folderId: state.currentFolderId || null,
+              name: item.name,
+              ext: item.ext,
+              size: item.size,
+              uploadedAt: serverTimestamp(),
+            });
+          });
+
+          try {
+            await Promise.all(fileWrites);
+            const targetFolder = getActiveFolder();
+            const targetText = targetFolder ? `folder ${targetFolder.name}` : `root ${bucket.name}`;
+            showToast(
+              validFiles.length === 1
+                ? `File "${validFiles[0].name}" berhasil disimpan ke Firebase (${targetText}).`
+                : `${validFiles.length} file berhasil disimpan ke Firebase (${targetText}).`,
+              'success'
+            );
+          } catch (err) {
+            handleFirestoreError(err, OperationType.WRITE, 'files');
+          }
+        }
+
+        if (rejected.length > 0) {
+          showToast(
+            `Format tidak didukung (${rejected.join(', ')}). Hanya izinkan .pdf, .docx, .xlsx, dan .jpg.`,
+            'error'
+          );
+        }
+      }
+
+      function confirmDeleteFile(fileId) {
+        const file = state.files.find((f) => f.id === fileId);
+        if (!file || !state.user) return;
+
+        openConfirmModal(
+          'Hapus File?',
+          `Apakah Anda yakin ingin menghapus file "${file.name}" (${formatBytes(file.size)})?`,
+          async () => {
+            const batch = writeBatch(db);
+            batch.delete(doc(db, 'files', fileId));
+            try {
+              await batch.commit();
+              if (sessionObjectUrls.has(fileId)) {
+                URL.revokeObjectURL(sessionObjectUrls.get(fileId));
+                sessionObjectUrls.delete(fileId);
+              }
+              showToast(`File "${file.name}" dihapus.`, 'success');
+            } catch (err) {
+              handleFirestoreError(err, OperationType.DELETE, `files/${fileId}`);
+            }
+          }
+        );
+      }
+
+      async function setViewMode(mode) {
+        if (mode !== 'list' && mode !== 'grid') return;
+        state.viewMode = mode;
+        render();
+        if (!state.user) return;
+        const prefRef = doc(db, 'userPrefs', state.user.uid);
+        try {
+          const snap = await getDoc(prefRef);
+          if (snap.exists()) {
+            await updateDoc(prefRef, {
+              viewMode: mode,
+              updatedAt: serverTimestamp(),
+            });
+          } else {
+            await setDoc(prefRef, {
+              ownerId: state.user.uid,
+              seeded: state.buckets.length > 0,
+              viewMode: mode,
+              updatedAt: serverTimestamp(),
+            });
+          }
+        } catch (err) {
+          handleFirestoreError(err, OperationType.UPDATE, `userPrefs/${state.user.uid}`);
+        }
+      }
+
+      function openFileDetail(fileId) {
+        const file = state.files.find((f) => f.id === fileId);
+        const bucket = getActiveBucket();
+        if (!file || !bucket) return;
+
+        const badge = getExtBadgeStyle(file.ext);
+        const parentFolderName = getFolderNameById(file.folderId);
+        const objectUrl = sessionObjectUrls.get(file.id);
+        const isImage = file.ext === 'jpg' || file.ext === 'jpeg';
+
+        const body = document.getElementById('modal-file-detail-body');
+        body.innerHTML = `
+          <div class="flex items-center gap-3.5">
+            <div class="w-11 h-11 rounded-lg flex items-center justify-center shrink-0 font-mono text-xs font-bold border border-[#E5E7EB]" style="background-color: ${badge.bg}; color: ${badge.color};">
+              ${escapeHTML(badge.label)}
+            </div>
+            <div class="min-w-0">
+              <h4 class="text-sm font-bold text-slate-900 break-all">${escapeHTML(file.name)}</h4>
+              <p class="text-xs text-slate-500 mt-0.5 font-mono">${escapeHTML(bucket.name)}${parentFolderName ? ' / ' + escapeHTML(parentFolderName) : ''}</p>
+            </div>
+          </div>
+          ${
+            objectUrl && isImage
+              ? `<div class="rounded-lg border border-[#E5E7EB] overflow-hidden bg-[#F6F7F9] max-h-56 flex items-center justify-center">
+                   <img src="${objectUrl}" alt="${escapeHTML(file.name)}" class="max-h-56 object-contain" />
+                 </div>`
+              : ''
+          }
+          <dl class="grid grid-cols-2 gap-3 pt-2 border-t border-[#E5E7EB] text-xs">
+            <div>
+              <dt class="text-slate-400">Ukuran File</dt>
+              <dd class="font-mono font-semibold text-slate-900 mt-0.5 tabular-nums">${formatBytes(file.size)}</dd>
+            </div>
+            <div>
+              <dt class="text-slate-400">Format</dt>
+              <dd class="font-mono font-semibold text-slate-900 mt-0.5">.${escapeHTML(file.ext)}</dd>
+            </div>
+            <div class="col-span-2">
+              <dt class="text-slate-400">Tanggal Unggah</dt>
+              <dd class="font-mono text-slate-800 mt-0.5 tabular-nums">${formatDate(file.uploadedAt)}</dd>
+            </div>
+          </dl>
+          <div class="pt-2 flex items-center justify-end gap-2.5">
+            ${
+              objectUrl
+                ? `<a href="${objectUrl}" download="${escapeHTML(file.name)}" class="tactile-btn px-4 py-2 text-xs font-semibold text-slate-800 bg-[#F6F7F9] hover:bg-slate-200/70 border border-[#E5E7EB] rounded-lg">Unduh File</a>`
+                : ''
+            }
+            <button type="button" id="detail-delete-btn" class="tactile-btn px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg">Hapus File</button>
+          </div>
+        `;
+
+        document.getElementById('detail-delete-btn').addEventListener('click', () => {
+          closeModal('modal-file-detail');
+          confirmDeleteFile(file.id);
+        });
+
+        openModal('modal-file-detail');
+      }
+
+      // =========================================================================
+      // 10. RENDERING FUNCTIONS
+      // =========================================================================
+      function render() {
+        const bucket = getActiveBucket();
+        renderSidebar(bucket);
+        renderStorageBar();
+
+        const hasBucket = Boolean(bucket);
+        document.getElementById('workspace-header').classList.toggle('hidden', !hasBucket);
+        document.getElementById('workspace-body').classList.toggle('hidden', !hasBucket);
+        document.getElementById('no-bucket-state').classList.toggle('hidden', hasBucket);
+
+        if (bucket) {
+          renderWorkspaceHeader(bucket);
+          renderExplorer(bucket);
+        }
+      }
+
+      function renderSidebar(activeBucket) {
+        document.getElementById('bucket-count-total').textContent = state.buckets.length;
+        const listEl = document.getElementById('bucket-list');
+        listEl.innerHTML = '';
+
+        if (!state.buckets.length) {
+          listEl.innerHTML = `<p class="px-3 py-4 text-xs text-slate-400 text-center">Belum ada bucket.</p>`;
+          document.getElementById('cube-active-swatch').style.backgroundColor = '#94A3B8';
+          document.getElementById('cube-active-name').textContent = 'Tidak ada bucket';
+          return;
+        }
+
+        state.buckets.forEach((b) => {
+          const color = getColorMeta(b.colorId);
+          const stats = getBucketStats(b.id);
+          const isActive = activeBucket && b.id === activeBucket.id;
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `tactile-btn w-full text-left px-3 py-2.5 rounded-lg flex items-center justify-between gap-2.5 border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
+            isActive
+              ? 'bg-[#F6F7F9] border-[#E5E7EB] shadow-xs'
+              : 'bg-transparent border-transparent hover:bg-slate-50'
+          }`;
+
+          btn.innerHTML = `
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span
+                class="w-3.5 h-3.5 rounded-[3px] shrink-0 shadow-xs transition-transform ${isActive ? 'scale-110' : ''}"
+                style="background-color: ${color.hex};"
+              ></span>
+              <div class="min-w-0">
+                <div class="text-xs font-semibold font-mono truncate ${isActive ? 'text-slate-900' : 'text-slate-700'}">
+                  ${escapeHTML(b.name)}
+                </div>
+                <div class="text-[11px] text-slate-500 truncate mt-0.5">
+                  ${escapeHTML(b.description)}
+                </div>
+              </div>
+            </div>
+            <span class="text-xs font-mono tabular-nums shrink-0 ${isActive ? 'font-semibold text-slate-900' : 'text-slate-400'}">
+              ${stats.totalItems}
+            </span>
+          `;
+
+          btn.addEventListener('click', () => selectBucket(b.id));
+          listEl.appendChild(btn);
+        });
+
+        if (activeBucket) {
+          const color = getColorMeta(activeBucket.colorId);
+          document.getElementById('cube-active-swatch').style.backgroundColor = color.hex;
+          document.getElementById('cube-active-name').textContent = activeBucket.name;
+          rotateCubeToColor(activeBucket.colorId);
+        }
+      }
+
+      function renderStorageBar() {
+        const totalBytes = state.files.reduce((acc, f) => acc + (f.size || 0), 0);
+        const totalItems = state.folders.length + state.files.length;
+        const pct = Math.min(100, Math.round((totalBytes / TOTAL_QUOTA_BYTES) * 100));
+
+        document.getElementById('total-storage-used').textContent = formatBytes(totalBytes);
+        document.getElementById('total-items-all').textContent = totalItems;
+        document.getElementById('storage-percent').textContent = pct + '%';
+
+        const segContainer = document.getElementById('storage-segments');
+        segContainer.setAttribute('aria-valuenow', String(pct));
+        segContainer.innerHTML = '';
+
+        const totalSegments = 18;
+        const litCount = totalBytes > 0 ? Math.max(1, Math.round((pct / 100) * totalSegments)) : 0;
+
+        const bucketColors = [];
+        state.buckets.forEach((b) => {
+          const bSize = state.files
+            .filter((f) => f.bucketId === b.id)
+            .reduce((acc, f) => acc + (f.size || 0), 0);
+          if (bSize > 0 && totalBytes > 0) {
+            const count = Math.max(1, Math.round((bSize / totalBytes) * litCount));
+            const hex = getColorMeta(b.colorId).hex;
+            for (let k = 0; k < count; k++) bucketColors.push(hex);
+          }
+        });
+
+        for (let i = 0; i < totalSegments; i++) {
+          const seg = document.createElement('span');
+          seg.className = 'h-2.5 rounded-[2px] transition-colors duration-200';
+          if (i < litCount) {
+            seg.style.backgroundColor = bucketColors[i] || '#2563EB';
+          } else {
+            seg.style.backgroundColor = '#E5E7EB';
+          }
+          segContainer.appendChild(seg);
+        }
+      }
+
+      function renderWorkspaceHeader(bucket) {
+        if (!bucket) return;
+        const color = getColorMeta(bucket.colorId);
+        const activeFolder = getActiveFolder();
+        const stats = getBucketStats(bucket.id);
+
+        const dropzone = document.getElementById('dropzone');
+        dropzone.style.setProperty('--active-color', color.hex);
+        dropzone.style.setProperty('--active-tint', color.tint);
+        dropzone.style.setProperty('--active-ring', color.ring);
+
+        const uploadBtn = document.getElementById('btn-upload-file');
+        uploadBtn.style.backgroundColor = color.hex;
+
+        document.getElementById('active-bucket-tile').style.backgroundColor = color.hex;
+        document.getElementById('active-bucket-title').textContent = bucket.name;
+        document.getElementById('active-bucket-desc').textContent = bucket.description;
+
+        const bcEl = document.getElementById('breadcrumbs');
+        bcEl.innerHTML = '';
+
+        const rootSpan = document.createElement('button');
+        rootSpan.type = 'button';
+        rootSpan.className = `font-mono hover:text-slate-900 transition-colors ${
+          !activeFolder ? 'font-semibold text-slate-800' : 'text-slate-500 underline-offset-2 hover:underline'
+        }`;
+        rootSpan.textContent = bucket.name;
+        rootSpan.addEventListener('click', exitToRoot);
+        bcEl.appendChild(rootSpan);
+
+        if (activeFolder) {
+          const sep = document.createElement('span');
+          sep.className = 'text-slate-300';
+          sep.textContent = '/';
+          bcEl.appendChild(sep);
+
+          const folderCrumb = document.createElement('span');
+          folderCrumb.className = 'font-mono font-semibold text-slate-800';
+          folderCrumb.textContent = activeFolder.name;
+          bcEl.appendChild(folderCrumb);
+        }
+
+        document.getElementById('summary-location').textContent = activeFolder
+          ? activeFolder.name
+          : 'Root Bucket';
+        document.getElementById('summary-folders').textContent = activeFolder ? '0' : stats.folderCount;
+        document.getElementById('summary-files').textContent = activeFolder
+          ? state.files.filter((f) => f.folderId === activeFolder.id).length
+          : stats.fileCount;
+        document.getElementById('summary-bucket-size').textContent = formatBytes(stats.size);
+
+        document.getElementById('back-root-wrap').classList.toggle('hidden', !activeFolder);
+
+        const btnNewFolder = document.getElementById('btn-new-folder');
+        btnNewFolder.disabled = Boolean(activeFolder);
+        btnNewFolder.classList.toggle('opacity-50', Boolean(activeFolder));
+        btnNewFolder.classList.toggle('cursor-not-allowed', Boolean(activeFolder));
+        btnNewFolder.title = activeFolder
+          ? 'Kembali ke root bucket untuk membuat folder baru'
+          : 'Buat folder baru di bucket ini';
+
+        document.getElementById('dropzone-target-label').textContent = activeFolder
+          ? `folder ${activeFolder.name}`
+          : `root ${bucket.name}`;
+
+        const btnList = document.getElementById('btn-view-list');
+        const btnGrid = document.getElementById('btn-view-grid');
+        const isList = state.viewMode === 'list';
+
+        btnList.setAttribute('aria-pressed', String(isList));
+        btnGrid.setAttribute('aria-pressed', String(!isList));
+        btnList.className = `tactile-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap ${
+          isList ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+        }`;
+        btnGrid.className = `tactile-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap ${
+          !isList ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+        }`;
+      }
+
+      function renderExplorer(bucket) {
+        const container = document.getElementById('explorer-container');
+        const clearSearchBtn = document.getElementById('btn-clear-search');
+        const searchMeta = document.getElementById('search-result-meta');
+
+        if (!bucket) {
+          container.innerHTML = '';
+          return;
+        }
+
+        const color = getColorMeta(bucket.colorId);
+        const q = searchQuery.trim().toLowerCase();
+        const isSearching = q.length > 0;
+        clearSearchBtn.classList.toggle('hidden', !isSearching);
+
+        const activeFolder = getActiveFolder();
+        let foldersToShow = [];
+        let filesToShow = [];
+
+        if (isSearching) {
+          foldersToShow = state.folders.filter(
+            (f) => f.bucketId === bucket.id && f.name.toLowerCase().includes(q)
+          );
+          filesToShow = state.files.filter(
+            (f) => f.bucketId === bucket.id && f.name.toLowerCase().includes(q)
+          );
+          const totalFound = foldersToShow.length + filesToShow.length;
+          searchMeta.textContent = `${totalFound} hasil ditemukan di ${bucket.name}`;
+          searchMeta.classList.remove('hidden');
+        } else {
+          searchMeta.classList.add('hidden');
+          if (activeFolder) {
+            foldersToShow = [];
+            filesToShow = state.files.filter(
+              (f) => f.bucketId === bucket.id && f.folderId === activeFolder.id
+            );
+          } else {
+            foldersToShow = state.folders.filter((f) => f.bucketId === bucket.id);
+            filesToShow = state.files.filter((f) => f.bucketId === bucket.id && !f.folderId);
+          }
+        }
+
+        if (foldersToShow.length === 0 && filesToShow.length === 0) {
+          container.innerHTML = `
+            <div class="bg-white border border-[#E5E7EB] rounded-xl px-6 py-14 text-center">
+              <div class="w-12 h-12 rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] mx-auto flex items-center justify-center text-slate-400 mb-3">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+                </svg>
+              </div>
+              <h3 class="text-sm font-semibold text-slate-900">
+                ${isSearching ? `Tidak ada hasil untuk "${escapeHTML(searchQuery)}"` : 'Lokasi ini masih kosong'}
+              </h3>
+              <p class="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+                ${
+                  isSearching
+                    ? 'Coba kata kunci lain atau bersihkan pencarian untuk melihat semua folder dan file.'
+                    : 'Unggah file (.pdf, .docx, .xlsx, .jpg) ke lokasi ini atau buat folder baru di root bucket.'
+                }
+              </p>
+              ${
+                isSearching
+                  ? `<button type="button" id="empty-clear-search" class="tactile-btn mt-4 px-4 py-2 text-xs font-semibold text-slate-800 bg-[#F6F7F9] hover:bg-slate-200/70 border border-[#E5E7EB] rounded-lg">Bersihkan pencarian</button>`
+                  : ''
+              }
+            </div>
+          `;
+          const emptyClear = document.getElementById('empty-clear-search');
+          if (emptyClear) {
+            emptyClear.addEventListener('click', () => {
+              searchQuery = '';
+              document.getElementById('search-input').value = '';
+              render();
+            });
+          }
+          return;
+        }
+
+        if (state.viewMode === 'list') {
+          renderListView(container, foldersToShow, filesToShow, color, isSearching);
+        } else {
+          renderGridView(container, foldersToShow, filesToShow, color, isSearching);
+        }
+      }
+
+      function getFolderNameById(folderId) {
+        if (!folderId) return null;
+        const f = state.folders.find((item) => item.id === folderId);
+        return f ? f.name : null;
+      }
+
+      function renderListView(container, folders, files, color, isSearching) {
+        const tableWrap = document.createElement('div');
+        tableWrap.className = 'bg-white border border-[#E5E7EB] rounded-xl overflow-hidden';
+
+        const tableScroll = document.createElement('div');
+        tableScroll.className = 'overflow-x-auto';
+
+        const table = document.createElement('table');
+        table.className = 'w-full text-left border-collapse';
+        table.innerHTML = `
+          <thead>
+            <tr class="border-b border-[#E5E7EB] bg-[#FAFAFB] text-[11px] font-semibold text-slate-500">
+              <th class="py-3 px-4">Nama Item</th>
+              <th class="py-3 px-4 hidden md:table-cell">Lokasi / Tipe</th>
+              <th class="py-3 px-4 text-right whitespace-nowrap">Ukuran / Isi</th>
+              <th class="py-3 px-4 hidden sm:table-cell text-right whitespace-nowrap">Diperbarui</th>
+              <th class="py-3 px-4 text-right w-20">Aksi</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-[#E5E7EB] text-sm"></tbody>
+        `;
+
+        const tbody = table.querySelector('tbody');
+
+        folders.forEach((folder) => {
+          const innerCount = state.files.filter((f) => f.folderId === folder.id).length;
+          const tr = document.createElement('tr');
+          tr.className = 'group hover:bg-[#F6F7F9]/70 transition-colors cursor-pointer';
+          tr.innerHTML = `
+            <td class="py-3 px-4">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border border-[#E5E7EB]" style="background-color: ${color.tint}; color: ${color.hex};">
+                  <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                    <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"/>
+                  </svg>
+                </div>
+                <span class="font-semibold text-slate-900 font-mono text-xs sm:text-sm truncate">${escapeHTML(folder.name)}</span>
+              </div>
+            </td>
+            <td class="py-3 px-4 hidden md:table-cell text-xs text-slate-500">Folder Akademik</td>
+            <td class="py-3 px-4 text-right text-xs font-mono tabular-nums text-slate-600 whitespace-nowrap">${innerCount} file</td>
+            <td class="py-3 px-4 hidden sm:table-cell text-right text-xs font-mono tabular-nums text-slate-500 whitespace-nowrap">${formatDate(folder.createdAt)}</td>
+            <td class="py-3 px-4 text-right">
+              <button
+                type="button"
+                data-del-folder="${folder.id}"
+                class="tactile-btn p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md"
+                title="Hapus folder"
+                aria-label="Hapus folder ${escapeHTML(folder.name)}"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                </svg>
+              </button>
+            </td>
+          `;
+
+          tr.addEventListener('click', (e) => {
+            if (e.target.closest('[data-del-folder]')) return;
+            enterFolder(folder.id);
+          });
+          tr.querySelector('[data-del-folder]').addEventListener('click', (e) => {
+            e.stopPropagation();
+            confirmDeleteFolder(folder.id);
+          });
+          tbody.appendChild(tr);
+        });
+
+        files.forEach((file) => {
+          const badge = getExtBadgeStyle(file.ext);
+          const parentFolderName = getFolderNameById(file.folderId);
+          const locationLabel = parentFolderName
+            ? `Folder: ${parentFolderName}`
+            : 'Root Bucket';
+
+          const tr = document.createElement('tr');
+          tr.className = 'group hover:bg-[#F6F7F9]/70 transition-colors cursor-pointer';
+          tr.innerHTML = `
+            <td class="py-3 px-4">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 font-mono text-[10px] font-bold border border-[#E5E7EB]" style="background-color: ${badge.bg}; color: ${badge.color};">
+                  ${escapeHTML(badge.label)}
+                </div>
+                <div class="min-w-0">
+                  <div class="font-medium text-slate-900 text-xs sm:text-sm truncate">${escapeHTML(file.name)}</div>
+                  <div class="md:hidden text-[11px] text-slate-500 mt-0.5 truncate">
+                    ${escapeHTML(locationLabel)}
+                  </div>
+                </div>
+              </div>
+            </td>
+            <td class="py-3 px-4 hidden md:table-cell text-xs text-slate-600">
+              ${
+                parentFolderName && isSearching
+                  ? `<button type="button" data-jump-folder="${file.folderId}" class="inline-flex items-center gap-1 font-mono text-slate-700 hover:text-slate-900 underline decoration-slate-300 underline-offset-2">
+                       <span>${escapeHTML(parentFolderName)}</span>
+                     </button>`
+                  : `<span class="text-slate-500">${escapeHTML(locationLabel)}</span>`
+              }
+            </td>
+            <td class="py-3 px-4 text-right text-xs font-mono tabular-nums text-slate-600 whitespace-nowrap">${formatBytes(file.size)}</td>
+            <td class="py-3 px-4 hidden sm:table-cell text-right text-xs font-mono tabular-nums text-slate-500 whitespace-nowrap">${formatDate(file.uploadedAt)}</td>
+            <td class="py-3 px-4 text-right">
+              <button
+                type="button"
+                data-del-file="${file.id}"
+                class="tactile-btn p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md"
+                title="Hapus file"
+                aria-label="Hapus file ${escapeHTML(file.name)}"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                </svg>
+              </button>
+            </td>
+          `;
+
+          tr.addEventListener('click', (e) => {
+            if (e.target.closest('[data-del-file]') || e.target.closest('[data-jump-folder]')) return;
+            openFileDetail(file.id);
+          });
+          const jumpBtn = tr.querySelector('[data-jump-folder]');
+          if (jumpBtn) {
+            jumpBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              enterFolder(file.folderId);
+            });
+          }
+          tr.querySelector('[data-del-file]').addEventListener('click', (e) => {
+            e.stopPropagation();
+            confirmDeleteFile(file.id);
+          });
+          tbody.appendChild(tr);
+        });
+
+        tableScroll.appendChild(table);
+        tableWrap.appendChild(tableScroll);
+        container.innerHTML = '';
+        container.appendChild(tableWrap);
+      }
+
+      function renderGridView(container, folders, files, color, isSearching) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'space-y-6';
+
+        if (folders.length > 0) {
+          const folderSection = document.createElement('div');
+          folderSection.innerHTML = `<h3 class="text-xs font-semibold text-slate-500 mb-3">Folder (${folders.length})</h3>`;
+          const grid = document.createElement('div');
+          grid.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5';
+
+          folders.forEach((folder) => {
+            const innerCount = state.files.filter((f) => f.folderId === folder.id).length;
+            const card = document.createElement('div');
+            card.className = 'rubik-card rounded-xl overflow-hidden cursor-pointer flex flex-col';
+            card.innerHTML = `
+              <div class="h-1.5 w-full" style="background-color: ${color.hex};"></div>
+              <div class="p-4 flex-1 flex flex-col justify-between gap-3">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border border-[#E5E7EB]" style="background-color: ${color.tint}; color: ${color.hex};">
+                    <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+                      <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"/>
+                    </svg>
+                  </div>
+                  <button
+                    type="button"
+                    data-del-folder="${folder.id}"
+                    class="tactile-btn p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md"
+                    title="Hapus folder"
+                    aria-label="Hapus folder ${escapeHTML(folder.name)}"
+                  >
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                    </svg>
+                  </button>
+                </div>
+                <div>
+                  <h4 class="text-sm font-bold font-mono text-slate-900 truncate">${escapeHTML(folder.name)}</h4>
+                  <div class="mt-1 flex items-center gap-1.5 text-xs text-slate-500 tabular-nums">
+                    <span>${innerCount} file</span>
+                    <span aria-hidden="true">·</span>
+                    <span>Folder</span>
+                  </div>
+                </div>
+              </div>
+            `;
+            card.addEventListener('click', (e) => {
+              if (e.target.closest('[data-del-folder]')) return;
+              enterFolder(folder.id);
+            });
+            card.querySelector('[data-del-folder]').addEventListener('click', (e) => {
+              e.stopPropagation();
+              confirmDeleteFolder(folder.id);
+            });
+            grid.appendChild(card);
+          });
+
+          folderSection.appendChild(grid);
+          wrapper.appendChild(folderSection);
+        }
+
+        if (files.length > 0) {
+          const fileSection = document.createElement('div');
+          fileSection.innerHTML = `<h3 class="text-xs font-semibold text-slate-500 mb-3">File (${files.length})</h3>`;
+          const grid = document.createElement('div');
+          grid.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5';
+
+          files.forEach((file) => {
+            const badge = getExtBadgeStyle(file.ext);
+            const parentFolderName = getFolderNameById(file.folderId);
+            const card = document.createElement('div');
+            card.className = 'rubik-card rounded-xl overflow-hidden flex flex-col cursor-pointer';
+            card.innerHTML = `
+              <div class="h-1.5 w-full" style="background-color: ${badge.color};"></div>
+              <div class="p-4 flex-1 flex flex-col justify-between gap-3">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="px-2 py-1 rounded-md font-mono text-[11px] font-bold border border-[#E5E7EB]" style="background-color: ${badge.bg}; color: ${badge.color};">
+                    ${escapeHTML(badge.label)}
+                  </div>
+                  <button
+                    type="button"
+                    data-del-file="${file.id}"
+                    class="tactile-btn p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md"
+                    title="Hapus file"
+                    aria-label="Hapus file ${escapeHTML(file.name)}"
+                  >
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                    </svg>
+                  </button>
+                </div>
+                <div class="min-w-0">
+                  <h4 class="text-sm font-semibold text-slate-900 truncate" title="${escapeHTML(file.name)}">${escapeHTML(file.name)}</h4>
+                  <div class="mt-1.5 flex items-center flex-wrap gap-1.5 text-xs text-slate-500 tabular-nums">
+                    <span class="font-mono">${formatBytes(file.size)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>${formatDate(file.uploadedAt)}</span>
+                  </div>
+                  ${
+                    parentFolderName && isSearching
+                      ? `<button type="button" data-jump-folder="${file.folderId}" class="mt-2 inline-flex items-center gap-1 text-[11px] font-mono font-medium text-slate-700 hover:text-slate-900 underline decoration-slate-300 underline-offset-2">
+                           dalam folder ${escapeHTML(parentFolderName)}
+                         </button>`
+                      : ''
+                  }
+                </div>
+              </div>
+            `;
+
+            card.addEventListener('click', (e) => {
+              if (e.target.closest('[data-del-file]') || e.target.closest('[data-jump-folder]')) return;
+              openFileDetail(file.id);
+            });
+            const jumpBtn = card.querySelector('[data-jump-folder]');
+            if (jumpBtn) {
+              jumpBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                enterFolder(file.folderId);
+              });
+            }
+            card.querySelector('[data-del-file]').addEventListener('click', (e) => {
+              e.stopPropagation();
+              confirmDeleteFile(file.id);
+            });
+            grid.appendChild(card);
+          });
+
+          fileSection.appendChild(grid);
+          wrapper.appendChild(fileSection);
+        }
+
+        container.innerHTML = '';
+        container.appendChild(wrapper);
+      }
+
+      // =========================================================================
+      // 11. MODALS & MOBILE SIDEBAR HELPERS
+      // =========================================================================
+      function openModal(id) {
+        const el = document.getElementById(id);
+        el.classList.remove('hidden');
+        el.classList.add('flex');
+      }
+
+      function closeModal(id) {
+        const el = document.getElementById(id);
+        el.classList.add('hidden');
+        el.classList.remove('flex');
+      }
+
+      function openConfirmModal(title, message, onConfirm) {
+        document.getElementById('modal-confirm-title').textContent = title;
+        document.getElementById('modal-confirm-message').textContent = message;
+        pendingDeleteAction = onConfirm;
+        openModal('modal-confirm-delete');
+      }
+
+      function renderColorPicker() {
+        const picker = document.getElementById('bucket-color-picker');
+        picker.innerHTML = '';
+        RUBIK_COLORS.forEach((c) => {
+          const isSelected = c.id === selectedCreateColor;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `tactile-btn flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-medium ${
+            isSelected
+              ? 'border-slate-900 bg-[#F6F7F9] text-slate-900 ring-1 ring-slate-900'
+              : 'border-[#E5E7EB] bg-white text-slate-600 hover:bg-slate-50'
+          }`;
+          btn.innerHTML = `
+            <span class="w-3.5 h-3.5 rounded-[3px] shrink-0" style="background-color: ${c.hex};"></span>
+            <span>${c.name}</span>
+          `;
+          btn.addEventListener('click', () => {
+            selectedCreateColor = c.id;
+            renderColorPicker();
+          });
+          picker.appendChild(btn);
+        });
+      }
+
+      function openMobileSidebar() {
+        document.getElementById('sidebar').classList.remove('-translate-x-full');
+        document.getElementById('sidebar-backdrop').classList.remove('hidden');
+      }
+
+      function closeMobileSidebar() {
+        document.getElementById('sidebar').classList.add('-translate-x-full');
+        document.getElementById('sidebar-backdrop').classList.add('hidden');
+      }
+
+      // =========================================================================
+      // 12. EVENT BINDINGS & BOOTSTRAP
+      // =========================================================================
+      function openCreateBucketModal() {
+        document.getElementById('form-create-bucket').reset();
+        selectedCreateColor = 'slate';
+        renderColorPicker();
+        openModal('modal-create-bucket');
+        setTimeout(() => document.getElementById('input-bucket-name').focus(), 60);
+      }
+
+      function bindEvents() {
+        document.getElementById('btn-google-signin').addEventListener('click', signInWithGoogle);
+        document.getElementById('btn-signout').addEventListener('click', handleSignOut);
+
+        document.getElementById('mobile-menu-btn').addEventListener('click', openMobileSidebar);
+        document.getElementById('mobile-close-btn').addEventListener('click', closeMobileSidebar);
+        document.getElementById('sidebar-backdrop').addEventListener('click', closeMobileSidebar);
+
+        document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+          btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+        });
+
+        document.getElementById('btn-open-create-bucket').addEventListener('click', openCreateBucketModal);
+        document.getElementById('btn-empty-create-bucket').addEventListener('click', openCreateBucketModal);
+        document.getElementById('btn-empty-seed-defaults').addEventListener('click', async () => {
+          if (state.user) {
+            await seedAcademicDefaultsForUser(state.user);
+          }
+        });
+
+        document.getElementById('form-create-bucket').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const nameVal = document.getElementById('input-bucket-name').value;
+          const descVal = document.getElementById('input-bucket-desc').value;
+          if (await createBucket(nameVal, descVal, selectedCreateColor)) {
+            closeModal('modal-create-bucket');
+          }
+        });
+
+        document.getElementById('btn-delete-bucket').addEventListener('click', confirmDeleteBucket);
+
+        document.getElementById('btn-new-folder').addEventListener('click', () => {
+          const bucket = getActiveBucket();
+          if (!bucket || state.currentFolderId) return;
+          document.getElementById('form-create-folder').reset();
+          document.getElementById('folder-target-bucket-name').textContent = bucket.name;
+          openModal('modal-create-folder');
+          setTimeout(() => document.getElementById('input-folder-name').focus(), 60);
+        });
+
+        document.getElementById('form-create-folder').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const folderName = document.getElementById('input-folder-name').value;
+          if (await createFolder(folderName)) {
+            closeModal('modal-create-folder');
+          }
+        });
+
+        document.getElementById('btn-confirm-delete-action').addEventListener('click', async () => {
+          const action = pendingDeleteAction;
+          pendingDeleteAction = null;
+          closeModal('modal-confirm-delete');
+          if (typeof action === 'function') {
+            await action();
+          }
+        });
+
+        document.getElementById('btn-back-root').addEventListener('click', exitToRoot);
+
+        const fileInput = document.getElementById('file-input');
+        document.getElementById('btn-upload-file').addEventListener('click', () => {
+          fileInput.click();
+        });
+        fileInput.addEventListener('change', async (e) => {
+          await handleFilesUpload(e.target.files);
+          fileInput.value = '';
+        });
+
+        const dropzone = document.getElementById('dropzone');
+        dropzone.addEventListener('click', () => fileInput.click());
+        dropzone.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            fileInput.click();
+          }
+        });
+
+        ['dragenter', 'dragover'].forEach((evt) => {
+          dropzone.addEventListener(evt, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dropzone.classList.add('dropzone-active');
+          });
+        });
+
+        ['dragleave', 'drop'].forEach((evt) => {
+          dropzone.addEventListener(evt, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dropzone.classList.remove('dropzone-active');
+          });
+        });
+
+        dropzone.addEventListener('drop', async (e) => {
+          if (e.dataTransfer && e.dataTransfer.files) {
+            await handleFilesUpload(e.dataTransfer.files);
+          }
+        });
+
+        const searchInput = document.getElementById('search-input');
+        searchInput.addEventListener('input', (e) => {
+          searchQuery = e.target.value;
+          renderExplorer(getActiveBucket());
+        });
+        document.getElementById('btn-clear-search').addEventListener('click', () => {
+          searchQuery = '';
+          searchInput.value = '';
+          renderExplorer(getActiveBucket());
+          searchInput.focus();
+        });
+
+        document.getElementById('btn-view-list').addEventListener('click', () => setViewMode('list'));
+        document.getElementById('btn-view-grid').addEventListener('click', () => setViewMode('grid'));
+
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            closeModal('modal-create-bucket');
+            closeModal('modal-create-folder');
+            closeModal('modal-confirm-delete');
+            closeModal('modal-file-detail');
+          }
+        });
+      }
+
+      initCubeFaces();
+      bindEvents();
+    </script>
+  </body>
+</html>

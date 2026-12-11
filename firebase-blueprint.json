@@ -1,0 +1,169 @@
+{
+  "entities": {
+    "Bucket": {
+      "title": "Bucket",
+      "description": "Cloud storage bucket belonging to a user for organizing academic folders and files.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the bucket owner."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 42,
+          "pattern": "^[a-z0-9_\\-]+$",
+          "description": "Unique slug name for the bucket."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100,
+          "description": "Short description of the bucket purpose."
+        },
+        "colorId": {
+          "type": "string",
+          "enum": ["blue", "green", "amber", "orange", "red", "slate"],
+          "description": "Rubik cube color identifier."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the bucket was created."
+        }
+      },
+      "required": ["ownerId", "name", "description", "colorId", "createdAt"]
+    },
+    "Folder": {
+      "title": "Folder",
+      "description": "Folder inside a storage bucket.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the folder owner."
+        },
+        "bucketId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent bucket document ID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Display name of the folder."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the folder was created."
+        }
+      },
+      "required": ["ownerId", "bucketId", "name", "createdAt"]
+    },
+    "FileItem": {
+      "title": "FileItem",
+      "description": "Uploaded file metadata stored in a bucket root or inside a folder.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the file owner."
+        },
+        "bucketId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent bucket document ID."
+        },
+        "folderId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Optional parent folder document ID, or null if stored at bucket root."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180,
+          "description": "Original file name."
+        },
+        "ext": {
+          "type": "string",
+          "enum": ["pdf", "docx", "xlsx", "jpg"],
+          "description": "Validated file extension."
+        },
+        "size": {
+          "type": "number",
+          "description": "File size in bytes."
+        },
+        "uploadedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the file was uploaded."
+        }
+      },
+      "required": ["ownerId", "bucketId", "folderId", "name", "ext", "size", "uploadedAt"]
+    },
+    "UserPref": {
+      "title": "UserPref",
+      "description": "Per-user workspace preferences and one-time academic seed marker.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID."
+        },
+        "seeded": {
+          "type": "boolean",
+          "description": "Whether initial 5 academic buckets were seeded for this user."
+        },
+        "viewMode": {
+          "type": "string",
+          "enum": ["list", "grid"],
+          "description": "Preferred explorer layout mode."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["ownerId", "seeded", "viewMode", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/buckets/{bucketId}": {
+      "schema": { "$ref": "#/entities/Bucket" },
+      "description": "User-owned cloud storage buckets."
+    },
+    "/folders/{folderId}": {
+      "schema": { "$ref": "#/entities/Folder" },
+      "description": "Folders scoped to an existing user-owned bucket."
+    },
+    "/files/{fileId}": {
+      "schema": { "$ref": "#/entities/FileItem" },
+      "description": "File metadata records scoped to an existing user-owned bucket and optional folder."
+    },
+    "/userPrefs/{userId}": {
+      "schema": { "$ref": "#/entities/UserPref" },
+      "description": "Per-user preferences and one-time initialization sentinel."
+    }
+  }
+}

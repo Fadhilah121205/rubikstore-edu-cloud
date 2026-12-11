@@ -1,0 +1,172 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(ownerId) {
+      return isSignedIn() && ownerId == request.auth.uid;
+    }
+
+    // Entity Validators
+    function isValidBucket(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'description', 'colorId', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'description', 'colorId', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 42
+        && data.name.matches('^[a-z0-9_\\-]+$')
+        && data.description is string
+        && data.description.size() <= 100
+        && data.colorId in ['blue', 'green', 'amber', 'orange', 'red', 'slate']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFolder(data) {
+      return data.keys().hasAll(['ownerId', 'bucketId', 'name', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'bucketId', 'name', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.bucketId)
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 64
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFileItem(data) {
+      return data.keys().hasAll(['ownerId', 'bucketId', 'folderId', 'name', 'ext', 'size', 'uploadedAt'])
+        && data.keys().hasOnly(['ownerId', 'bucketId', 'folderId', 'name', 'ext', 'size', 'uploadedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.bucketId)
+        && (data.folderId == null || isValidId(data.folderId))
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 180
+        && data.ext in ['pdf', 'docx', 'xlsx', 'jpg']
+        && (data.size is int || data.size is float)
+        && data.size >= 0
+        && data.size <= 104857600
+        && data.uploadedAt == request.time;
+    }
+
+    function isValidUserPref(data, userId) {
+      return data.keys().hasAll(['ownerId', 'seeded', 'viewMode', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'seeded', 'viewMode', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.seeded is bool
+        && data.viewMode in ['list', 'grid']
+        && data.updatedAt == request.time;
+    }
+
+    // Collection: /buckets/{bucketId}
+    match /buckets/{bucketId} {
+      allow get: if isValidId(bucketId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(bucketId)
+        && isValidBucket(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(bucketId)
+        && isOwner(existing().ownerId)
+        && isValidBucket(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'colorId']);
+      allow delete: if isVerifiedUser()
+        && isValidId(bucketId)
+        && isOwner(existing().ownerId);
+    }
+
+    // Collection: /folders/{folderId}
+    match /folders/{folderId} {
+      allow get: if isValidId(folderId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(folderId)
+        && isValidFolder(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/buckets/$(incoming().bucketId))
+        && get(/databases/$(database)/documents/buckets/$(incoming().bucketId)).data.ownerId == request.auth.uid;
+      allow update: if isVerifiedUser()
+        && isValidId(folderId)
+        && isOwner(existing().ownerId)
+        && isValidFolder(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().bucketId == existing().bucketId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name']);
+      allow delete: if isVerifiedUser()
+        && isValidId(folderId)
+        && isOwner(existing().ownerId);
+    }
+
+    // Collection: /files/{fileId}
+    match /files/{fileId} {
+      allow get: if isValidId(fileId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(fileId)
+        && isValidFileItem(incoming())
+        && exists(/databases/$(database)/documents/buckets/$(incoming().bucketId))
+        && get(/databases/$(database)/documents/buckets/$(incoming().bucketId)).data.ownerId == request.auth.uid
+        && (
+          incoming().folderId == null || (
+            exists(/databases/$(database)/documents/folders/$(incoming().folderId))
+            && get(/databases/$(database)/documents/folders/$(incoming().folderId)).data.ownerId == request.auth.uid
+            && get(/databases/$(database)/documents/folders/$(incoming().folderId)).data.bucketId == incoming().bucketId
+          )
+        );
+      allow update: if false;
+      allow delete: if isVerifiedUser()
+        && isValidId(fileId)
+        && isOwner(existing().ownerId);
+    }
+
+    // Collection: /userPrefs/{userId}
+    match /userPrefs/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserPref(incoming(), userId);
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserPref(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['seeded', 'viewMode', 'updatedAt']);
+      allow delete: if false;
+    }
+  }
+}
